@@ -1,0 +1,35 @@
+[project]
+name = "homeassistant-panel"
+version = "0.1.0"
+description = "Home Assistant integration: a custom full-screen home dashboard."
+requires-python = ">=3.14"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.mypy]
+strict = true
+python_version = "3.14"
+explicit_package_bases = true
+
+[tool.ruff]
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["custom_components"]
+force-sort-within-sections = true
+combine-as-imports = true
+
+[[tool.mypy.overrides]]
+# Home Assistant re-exports names through "import x as x"-less imports.
+module = "homeassistant.*"
+implicit_reexport = true
+
+[[tool.mypy.overrides]]
+module = "pytest_homeassistant_custom_component.*"
+ignore_missing_imports = true

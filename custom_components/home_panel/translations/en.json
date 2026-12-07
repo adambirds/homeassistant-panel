@@ -1,0 +1,60 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Home Panel",
+        "description": "Choose what the panel shows. You can change this later.",
+        "data": {
+          "weather_entity": "Weather",
+          "outdoor_temperature_entity": "Outdoor temperature",
+          "camera_entity": "Front door camera",
+          "doorbell_entity": "Doorbell",
+          "motion_entity": "Motion",
+          "heater_entities": "Heaters",
+          "control_entities": "Quick controls",
+          "status_entities": "Status tiles"
+        },
+        "data_description": {
+          "weather_entity": "Forecast and current conditions.",
+          "outdoor_temperature_entity": "Sensor plotted against indoor temperatures. Leave empty to hide.",
+          "camera_entity": "Shown on the overview.",
+          "doorbell_entity": "Event entity for rings.",
+          "motion_entity": "Event or binary sensor for motion at the door.",
+          "heater_entities": "Climate entities and plugs that count as heating.",
+          "control_entities": "Tiles on the overview.",
+          "status_entities": "Appliances or sensors shown under the house status."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Home Panel is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Home Panel",
+        "data": {
+          "weather_entity": "Weather",
+          "outdoor_temperature_entity": "Outdoor temperature",
+          "camera_entity": "Front door camera",
+          "doorbell_entity": "Doorbell",
+          "motion_entity": "Motion",
+          "heater_entities": "Heaters",
+          "control_entities": "Quick controls",
+          "status_entities": "Status tiles"
+        },
+        "data_description": {
+          "weather_entity": "Forecast and current conditions.",
+          "outdoor_temperature_entity": "Sensor plotted against indoor temperatures. Leave empty to hide.",
+          "camera_entity": "Shown on the overview.",
+          "doorbell_entity": "Event entity for rings.",
+          "motion_entity": "Event or binary sensor for motion at the door.",
+          "heater_entities": "Climate entities and plugs that count as heating.",
+          "control_entities": "Tiles on the overview.",
+          "status_entities": "Appliances or sensors shown under the house status."
+        }
+      }
+    }
+  }
+}

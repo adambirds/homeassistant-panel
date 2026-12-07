@@ -1,0 +1,22 @@
+{
+  "name": "home-panel-frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource/rajdhani": "^5.3.1",
+    "@mdi/js": "^7.4.47",
+    "leaflet": "^1.9.4",
+    "lit": "^3.3.3"
+  },
+  "devDependencies": {
+    "@types/leaflet": "^1.9.23",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

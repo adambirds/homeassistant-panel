@@ -1,0 +1,85 @@
+"""Home Panel: a custom full-screen dashboard for Home Assistant."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from homeassistant.components import frontend, panel_custom
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.typing import ConfigType
+
+from .const import (
+    DOMAIN,
+    FRONTEND_FILE,
+    NOWCAST_CACHE_SECONDS,
+    PANEL_URL_PATH,
+    RADAR_CACHE_SECONDS,
+    SIDEBAR_ICON,
+    SIDEBAR_TITLE,
+    STATIC_URL,
+    WEBCOMPONENT_NAME,
+)
+from .weather_api import WeatherSources
+from .websocket import async_register_commands
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+type HomePanelConfigEntry = ConfigEntry[WeatherSources]
+
+FRONTEND_DIR = Path(__file__).parent / "frontend"
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Serve the panel's JavaScript and register its websocket commands."""
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(STATIC_URL, str(FRONTEND_DIR), cache_headers=False)]
+    )
+    async_register_commands(hass)
+    return True
+
+
+def _bundle_version() -> str:
+    """Return a cache-busting value that changes when the bundle changes."""
+    bundle = FRONTEND_DIR / FRONTEND_FILE
+    return str(int(bundle.stat().st_mtime)) if bundle.exists() else "0"
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: HomePanelConfigEntry) -> bool:
+    """Add the panel to the sidebar."""
+    entry.runtime_data = WeatherSources(
+        async_get_clientsession(hass),
+        hass.config.latitude,
+        hass.config.longitude,
+        radar_ttl=RADAR_CACHE_SECONDS,
+        nowcast_ttl=NOWCAST_CACHE_SECONDS,
+    )
+    version = await hass.async_add_executor_job(_bundle_version)
+    await panel_custom.async_register_panel(
+        hass,
+        frontend_url_path=PANEL_URL_PATH,
+        webcomponent_name=WEBCOMPONENT_NAME,
+        sidebar_title=SIDEBAR_TITLE,
+        sidebar_icon=SIDEBAR_ICON,
+        module_url=f"{STATIC_URL}/{FRONTEND_FILE}?v={version}",
+        embed_iframe=False,
+        require_admin=False,
+    )
+    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    return True
+
+
+async def _async_options_updated(
+    hass: HomeAssistant, entry: HomePanelConfigEntry
+) -> None:
+    """Reload so an open panel picks up the new options."""
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: HomePanelConfigEntry) -> bool:
+    """Remove the panel from the sidebar."""
+    frontend.async_remove_panel(hass, PANEL_URL_PATH, warn_if_unknown=False)
+    return True

@@ -1,0 +1,36 @@
+"""Constants for the Home Panel integration."""
+
+from typing import Final
+
+DOMAIN: Final = "home_panel"
+PANEL_URL_PATH: Final = "home-panel"
+WEBCOMPONENT_NAME: Final = "home-panel"
+STATIC_URL: Final = "/home_panel_static"
+FRONTEND_FILE: Final = "home-panel.js"
+SIDEBAR_TITLE: Final = "Home Panel"
+SIDEBAR_ICON: Final = "mdi:monitor-dashboard"
+
+CONF_WEATHER_ENTITY: Final = "weather_entity"
+CONF_OUTDOOR_TEMPERATURE_ENTITY: Final = "outdoor_temperature_entity"
+CONF_CAMERA_ENTITY: Final = "camera_entity"
+CONF_DOORBELL_ENTITY: Final = "doorbell_entity"
+CONF_MOTION_ENTITY: Final = "motion_entity"
+CONF_HEATER_ENTITIES: Final = "heater_entities"
+CONF_CONTROL_ENTITIES: Final = "control_entities"
+CONF_STATUS_ENTITIES: Final = "status_entities"
+
+ENTITY_OPTIONS: Final = (
+    CONF_WEATHER_ENTITY,
+    CONF_OUTDOOR_TEMPERATURE_ENTITY,
+    CONF_CAMERA_ENTITY,
+    CONF_DOORBELL_ENTITY,
+    CONF_MOTION_ENTITY,
+)
+LIST_OPTIONS: Final = (
+    CONF_HEATER_ENTITIES,
+    CONF_CONTROL_ENTITIES,
+    CONF_STATUS_ENTITIES,
+)
+
+RADAR_CACHE_SECONDS: Final = 300
+NOWCAST_CACHE_SECONDS: Final = 600
