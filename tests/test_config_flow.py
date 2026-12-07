@@ -16,6 +16,7 @@ from custom_components.home_panel.const import (
     CONF_CHECKS,
     CONF_GRAFANA,
     CONF_HEATER_ENTITIES,
+    CONF_MEDIA_REQUESTS,
     CONF_MEDIA_SERVERS,
     CONF_WEATHER_ENTITY,
     DOMAIN,
@@ -28,7 +29,7 @@ from custom_components.home_panel.media_api import MediaAuthError, MediaSourceEr
 
 SERVER = {
     "id": "abc",
-    "name": "Amsterdam",
+    "name": "Seedbox",
     "kind": "sonarr",
     "url": "https://media.example.com/sonarr",
     "role": "active",
@@ -125,7 +126,13 @@ async def test_options_menu_offers_remove_only_with_servers(
     entry = MockConfigEntry(domain=DOMAIN, options={})
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["menu_options"] == ["entities", "add_server", "add_check", "grafana"]
+    assert result["menu_options"] == [
+        "entities",
+        "add_server",
+        "add_check",
+        "media_requests",
+        "grafana",
+    ]
 
     other = MockConfigEntry(domain=DOMAIN, options={CONF_MEDIA_SERVERS: [SERVER]})
     other.add_to_hass(hass)
@@ -329,3 +336,27 @@ async def test_grafana_step_keeps_token_and_can_disconnect(
         result["flow_id"], {"url": "", "datasource": "prom"}
     )
     assert CONF_GRAFANA not in entry.options
+
+
+async def test_media_requests_step_saves_profiles(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, options={CONF_CHECKS: [CHECK]})
+    entry.add_to_hass(hass)
+    result = await open_menu_step(hass, entry, "media_requests")
+    assert result["step_id"] == "media_requests"
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            "sonarr_profile": " TV profile ",
+            "radarr_profile": "Film profile",
+            "radarr_availability": "released",
+        },
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_MEDIA_REQUESTS] == {
+        "sonarr_profile": "TV profile",
+        "radarr_profile": "Film profile",
+        "radarr_availability": "released",
+    }
+    assert entry.options[CONF_CHECKS] == [CHECK]

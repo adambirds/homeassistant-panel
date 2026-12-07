@@ -32,7 +32,7 @@ OPTIONS = {
     CONF_MEDIA_SERVERS: [
         {
             "id": "q1",
-            "name": "Amsterdam",
+            "name": "Seedbox",
             "kind": "qbittorrent",
             "url": QBIT_URL,
             "role": "active",
@@ -93,7 +93,7 @@ async def test_ws_config_fills_missing_keys(
     assert msg["result"]["camera_entity"] is None
     assert msg["result"]["control_entities"] == []
     assert msg["result"]["media_servers"] == [
-        {"id": "q1", "name": "Amsterdam", "kind": "qbittorrent", "role": "active"}
+        {"id": "q1", "name": "Seedbox", "kind": "qbittorrent", "role": "active"}
     ]
     assert "secret-password" not in str(msg)
 
@@ -111,7 +111,7 @@ async def test_ws_media(
 
     assert msg["success"]
     [server] = msg["result"]["servers"]
-    assert server["name"] == "Amsterdam"
+    assert server["name"] == "Seedbox"
     assert server["ok"] is False
     assert "rejected" in server["error"]
 

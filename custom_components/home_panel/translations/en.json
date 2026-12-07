@@ -42,7 +42,8 @@
           "remove_server": "Remove media servers",
           "add_check": "Add a server check",
           "remove_check": "Remove server checks",
-          "grafana": "Grafana metrics"
+          "grafana": "Grafana metrics",
+          "media_requests": "Media requests"
         }
       },
       "entities": {
@@ -85,7 +86,7 @@
           "verify_ssl": "Verify SSL certificate"
         },
         "data_description": {
-          "name": "Shown on the Media page, such as \"Amsterdam\".",
+          "name": "Shown on the Media page, such as \"Seedbox\".",
           "url": "Including any URL base, for example /sonarr on the end.",
           "role": "Active servers show downloads; archive servers show what is stored.",
           "api_key": "Sonarr and Radarr only.",
@@ -135,6 +136,19 @@
           "token": "Leave blank to keep the saved token.",
           "datasource": "Grafana Cloud's default is grafanacloud-prom."
         }
+      },
+      "media_requests": {
+        "title": "Media requests",
+        "description": "How titles added from the Media page's search are set up on the remote Sonarr and Radarr. Leave a profile empty to use the one most of that library already uses.",
+        "data": {
+          "sonarr_profile": "Sonarr quality profile",
+          "radarr_profile": "Radarr quality profile",
+          "radarr_availability": "Radarr minimum availability"
+        },
+        "data_description": {
+          "sonarr_profile": "New series monitor every season and search for missing episodes straight away.",
+          "radarr_profile": "New films search straight away once available."
+        }
       }
     },
     "error": {
@@ -166,6 +180,13 @@
         "ping": "Ping",
         "tcp": "TCP port",
         "http": "HTTP(S)"
+      }
+    },
+    "radarr_availability": {
+      "options": {
+        "announced": "Announced",
+        "inCinemas": "In cinemas",
+        "released": "Released"
       }
     }
   }

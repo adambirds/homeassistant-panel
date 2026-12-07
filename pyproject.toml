@@ -1,6 +1,6 @@
 [project]
 name = "homeassistant-panel"
-version = "0.4.0"
+version = "0.5.0"
 description = "Home Assistant integration: a custom full-screen home dashboard."
 requires-python = ">=3.14"
 

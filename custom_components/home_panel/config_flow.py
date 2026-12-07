@@ -35,6 +35,7 @@ from .const import (
     CONF_DOORBELL_ENTITY,
     CONF_GRAFANA,
     CONF_HEATER_ENTITIES,
+    CONF_MEDIA_REQUESTS,
     CONF_MEDIA_SERVERS,
     CONF_MOTION_ENTITY,
     CONF_OUTDOOR_TEMPERATURE_ENTITY,
@@ -53,14 +54,17 @@ from .grafana_api import (
     GrafanaSourceError,
 )
 from .media_api import (
+    AVAILABILITIES,
     KINDS,
     ROLES,
     MediaAuthError,
     MediaClient,
     MediaServer,
     MediaSourceError,
+    RequestPrefs,
 )
 from .monitor import CHECK_KINDS, Check
+from .websocket import media_servers
 
 CONF_SERVERS_TO_REMOVE = "servers"
 CONF_CHECKS_TO_REMOVE = "checks"
@@ -194,6 +198,42 @@ def suggested_defaults(hass: HomeAssistant) -> dict[str, Any]:
     return defaults
 
 
+def requests_schema(
+    prefs: RequestPrefs, sonarr: list[str], radarr: list[str]
+) -> vol.Schema:
+    """Quality profiles (from the remote servers) and Radarr availability."""
+
+    def profile(key: str, names: list[str], current: str) -> Any:
+        choices = sorted({*names, *([current] if current else [])}, key=str.casefold)
+        return {
+            vol.Optional(key, description={"suggested_value": current or None}): (
+                SelectSelector(
+                    SelectSelectorConfig(
+                        options=choices,
+                        custom_value=True,
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                )
+            )
+        }
+
+    return vol.Schema(
+        {
+            **profile("sonarr_profile", sonarr, prefs.sonarr_profile),
+            **profile("radarr_profile", radarr, prefs.radarr_profile),
+            vol.Required(
+                "radarr_availability", default=prefs.radarr_availability
+            ): SelectSelector(
+                SelectSelectorConfig(
+                    options=list(AVAILABILITIES),
+                    translation_key="radarr_availability",
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            ),
+        }
+    )
+
+
 class HomePanelConfigFlow(ConfigFlow, domain=DOMAIN):
     """Set up Home Panel."""
 
@@ -250,8 +290,39 @@ class HomePanelOptionsFlow(OptionsFlow):
         menu.append("add_check")
         if self._checks():
             menu.append("remove_check")
+        menu.append("media_requests")
         menu.append("grafana")
         return self.async_show_menu(step_id="init", menu_options=menu)
+
+    async def async_step_media_requests(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Quality profile and availability used when adding titles."""
+        if user_input is not None:
+            prefs = RequestPrefs.from_dict(user_input)
+            return self._with(
+                CONF_MEDIA_REQUESTS,
+                {
+                    "sonarr_profile": prefs.sonarr_profile,
+                    "radarr_profile": prefs.radarr_profile,
+                    "radarr_availability": prefs.radarr_availability,
+                },
+            )
+        prefs = RequestPrefs.from_dict(
+            self.config_entry.options.get(CONF_MEDIA_REQUESTS)
+        )
+        sonarr: list[str] = []
+        radarr: list[str] = []
+        data = getattr(self.config_entry, "runtime_data", None)
+        if data is not None:
+            media = data.media
+            media.sync(media_servers(self.hass, dict(self.config_entry.options)))
+            sonarr = await media.remote_profiles("series")
+            radarr = await media.remote_profiles("movie")
+        return self.async_show_form(
+            step_id="media_requests",
+            data_schema=requests_schema(prefs, sonarr, radarr),
+        )
 
     async def async_step_entities(
         self, user_input: dict[str, Any] | None = None

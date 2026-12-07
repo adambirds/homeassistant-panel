@@ -26,6 +26,14 @@ ROLES: tuple[Role, ...] = ("active", "archive")
 UPCOMING_DAYS = 14
 QUEUE_LIMIT = 50
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=20)
+SEARCH_LIMIT = 20
+LIBRARY_IDS_SECONDS = 300
+
+type Media = Literal["movie", "series"]
+AVAILABILITIES: tuple[str, ...] = ("announced", "inCinemas", "released")
+ARR_FOR: dict[Media, Kind] = {"movie": "radarr", "series": "sonarr"}
+# Sonarr and Radarr name the external id differently.
+ID_FIELD: dict[Kind, str] = {"sonarr": "tvdbId", "radarr": "tmdbId"}
 
 
 class MediaSourceError(SourceError):
@@ -74,6 +82,32 @@ class MediaServer:
     def public(self) -> Json:
         """What the browser may know about the server."""
         return {"id": self.id, "name": self.name, "kind": self.kind, "role": self.role}
+
+
+@dataclass(frozen=True, slots=True)
+class RequestPrefs:
+    """How new titles are added: set in the integration's options."""
+
+    sonarr_profile: str = ""
+    radarr_profile: str = ""
+    radarr_availability: str = "released"
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any] | None) -> RequestPrefs:
+        """Read the stored options; anything missing uses the defaults."""
+        data = data or {}
+        availability = str(data.get("radarr_availability") or "released")
+        return cls(
+            sonarr_profile=str(data.get("sonarr_profile") or "").strip(),
+            radarr_profile=str(data.get("radarr_profile") or "").strip(),
+            radarr_availability=(
+                availability if availability in AVAILABILITIES else "released"
+            ),
+        )
+
+    def profile(self, kind: Kind) -> str:
+        """The quality profile name chosen for this server kind, if any."""
+        return self.sonarr_profile if kind == "sonarr" else self.radarr_profile
 
 
 def _text(value: Any) -> str:
@@ -307,6 +341,150 @@ def parse_qbittorrent(transfer: Any, torrents: Any) -> tuple[Json, list[Json]]:
     return summary, downloads
 
 
+def library_ids(kind: Kind, items: Any) -> set[int]:
+    """The TVDB (Sonarr) or TMDB (Radarr) ids of everything in a library."""
+    if not isinstance(items, list):
+        raise MediaSourceError(f"Unexpected {kind} library data")
+    field = ID_FIELD[kind]
+    return {
+        int(item[field])
+        for item in items
+        if isinstance(item, Mapping) and isinstance(item.get(field), int)
+    }
+
+
+def _poster_any(item: Mapping[str, Any]) -> str | None:
+    """A poster from a lookup result: its images, or the remotePoster field."""
+    found = _poster(item)
+    if found:
+        return found
+    url = _text(item.get("remotePoster"))
+    return url if url.startswith("https://") else None
+
+
+def parse_lookup(
+    kind: Kind,
+    results: Any,
+    remote: set[int],
+    local: set[int],
+) -> list[Json]:
+    """Search results with where each title already is, if anywhere."""
+    if not isinstance(results, list):
+        raise MediaSourceError(f"Unexpected {kind} search data")
+    field = ID_FIELD[kind]
+    parsed: list[Json] = []
+    seen: set[int] = set()
+    for item in results:
+        if not isinstance(item, Mapping):
+            continue
+        ident = item.get(field)
+        if not isinstance(ident, int) or ident <= 0 or ident in seen:
+            continue
+        seen.add(ident)
+        overview = _text(item.get("overview"))
+        parsed.append(
+            {
+                "id": ident,
+                "title": _text(item.get("title")) or "Unknown",
+                "year": int(_number(item.get("year"))) or None,
+                "overview": overview[:300],
+                "poster": _poster_any(item),
+                "on_remote": ident in remote,
+                "on_local": ident in local,
+            }
+        )
+        if len(parsed) >= SEARCH_LIMIT:
+            break
+    return parsed
+
+
+def most_used(items: Any, field: str) -> Any:
+    """The value of `field` used by the most library items, if any."""
+    counts: dict[Any, int] = {}
+    if isinstance(items, list):
+        for item in items:
+            if isinstance(item, Mapping) and (value := item.get(field)) is not None:
+                counts[value] = counts.get(value, 0) + 1
+    return max(counts, key=lambda value: counts[value]) if counts else None
+
+
+def add_payload(
+    kind: Kind,
+    found: Mapping[str, Any],
+    library: Any,
+    profiles: Any,
+    roots: Any,
+    legacy_language_profile: int | None = None,
+    prefs: RequestPrefs | None = None,
+) -> Json:
+    """The body that adds a looked-up title, set up like the rest of the library.
+
+    Quality profile and root folder follow what most of the library already
+    uses, falling back to the server's first ones.
+    """
+    prefs = prefs or RequestPrefs()
+    wanted = prefs.profile(kind)
+    profile: Any = None
+    if wanted:
+        profile = (
+            next(
+                (
+                    item.get("id")
+                    for item in profiles
+                    if isinstance(item, Mapping)
+                    and _text(item.get("name")).casefold() == wanted.casefold()
+                ),
+                None,
+            )
+            if isinstance(profiles, list)
+            else None
+        )
+        if profile is None:
+            raise MediaSourceError(
+                f'The remote {kind} has no quality profile called "{wanted}"'
+            )
+    else:
+        profile = most_used(library, "qualityProfileId")
+    if profile is None and isinstance(profiles, list) and profiles:
+        first = profiles[0]
+        profile = first.get("id") if isinstance(first, Mapping) else None
+    root_paths = (
+        [
+            _text(root.get("path"))
+            for root in roots
+            if isinstance(root, Mapping) and _text(root.get("path"))
+        ]
+        if isinstance(roots, list)
+        else []
+    )
+    root = most_used(library, "rootFolderPath")
+    if root not in root_paths:
+        root = root_paths[0] if root_paths else None
+    if not isinstance(profile, int) or not root:
+        raise MediaSourceError(f"The remote {kind} has no quality profile or folder")
+    body: Json = {
+        **found,
+        "qualityProfileId": profile,
+        "rootFolderPath": root,
+        "monitored": True,
+    }
+    body.pop("id", None)
+    body.pop("path", None)
+    if kind == "radarr":
+        body["minimumAvailability"] = prefs.radarr_availability
+        body["addOptions"] = {"searchForMovie": True}
+    else:
+        body["seasonFolder"] = True
+        body["addOptions"] = {
+            "monitor": "all",
+            "searchForMissingEpisodes": True,
+            "searchForCutoffUnmetEpisodes": False,
+        }
+        if legacy_language_profile is not None:
+            body["languageProfileId"] = legacy_language_profile
+    return body
+
+
 class MediaClient:
     """Talk to one server, caching slow and fast data separately."""
 
@@ -322,6 +500,7 @@ class MediaClient:
         self._live: TTLCache[Json] = TTLCache(live_ttl)
         self._slow: TTLCache[Json] = TTLCache(slow_ttl)
         self._cookie: str | None = None
+        self._ids: TTLCache[set[int]] = TTLCache(LIBRARY_IDS_SECONDS)
 
     async def _request(
         self,
@@ -329,6 +508,7 @@ class MediaClient:
         path: str,
         params: Mapping[str, str] | None = None,
         data: Mapping[str, str] | None = None,
+        json: Any = None,
     ) -> aiohttp.ClientResponse:
         headers = {"Accept": "application/json"}
         if self.server.api_key:
@@ -344,6 +524,7 @@ class MediaClient:
                 f"{self.server.url}{path}",
                 params=params,
                 data=data,
+                json=json,
                 headers=headers,
                 timeout=REQUEST_TIMEOUT,
                 ssl=self.server.verify_ssl,
@@ -467,6 +648,88 @@ class MediaClient:
         )
         return {"upcoming": upcoming, "library": library}
 
+    async def _send(self, path: str, body: Json) -> Any:
+        response = await self._request("POST", path, json=body)
+        try:
+            return await response.json(content_type=None)
+        except aiohttp.ClientError, ValueError:
+            return None
+        finally:
+            response.release()
+
+    def _library_path(self) -> str:
+        return "/api/v3/series" if self.server.kind == "sonarr" else "/api/v3/movie"
+
+    async def _load_ids(self) -> set[int]:
+        return library_ids(self.server.kind, await self._json(self._library_path()))
+
+    async def library_ids(self) -> set[int]:
+        """External ids already in this library, cached for a few minutes."""
+        return await self._ids.get(self._load_ids)
+
+    async def lookup(self, term: str) -> Any:
+        """Search TheTVDB/TMDB through this server."""
+        return await self._json(f"{self._library_path()}/lookup", {"term": term})
+
+    async def quality_profiles(self) -> list[str]:
+        """The names of this server's quality profiles."""
+        profiles = await self._json("/api/v3/qualityprofile")
+        if not isinstance(profiles, list):
+            raise MediaSourceError(f"Unexpected {self.server.kind} profile data")
+        return [
+            name
+            for item in profiles
+            if isinstance(item, Mapping) and (name := _text(item.get("name")))
+        ]
+
+    async def add(self, ident: int, prefs: RequestPrefs | None = None) -> Json:
+        """Add a title by TVDB/TMDB id, monitored, and start searching for it."""
+        kind = self.server.kind
+        if kind == "radarr":
+            found = await self._json(
+                "/api/v3/movie/lookup/tmdb", {"tmdbId": str(ident)}
+            )
+        else:
+            results = await self._json(
+                "/api/v3/series/lookup", {"term": f"tvdb:{ident}"}
+            )
+            found = (
+                next(
+                    (
+                        item
+                        for item in results
+                        if isinstance(item, Mapping) and item.get("tvdbId") == ident
+                    ),
+                    None,
+                )
+                if isinstance(results, list)
+                else None
+            )
+        if not isinstance(found, Mapping) or found.get(ID_FIELD[kind]) != ident:
+            raise MediaSourceError("That title couldn't be found")
+        library, profiles, roots = await asyncio.gather(
+            self._json(self._library_path()),
+            self._json("/api/v3/qualityprofile"),
+            self._json("/api/v3/rootfolder"),
+        )
+        if ident in library_ids(kind, library):
+            raise MediaSourceError("That's already in the library")
+        legacy: int | None = None
+        if kind == "sonarr":
+            status = await self._json("/api/v3/system/status")
+            version = (
+                _text(status.get("version")) if isinstance(status, Mapping) else ""
+            )
+            if version.split(".")[0] in {"3"}:
+                languages = await self._json("/api/v3/languageprofile")
+                if isinstance(languages, list) and languages:
+                    first = languages[0]
+                    legacy = first.get("id") if isinstance(first, Mapping) else None
+        body = add_payload(kind, found, library, profiles, roots, legacy, prefs)
+        await self._send(self._library_path(), body)
+        self._ids = TTLCache(LIBRARY_IDS_SECONDS)
+        return {"id": ident, "title": _text(found.get("title"))}
+
     async def summary(self) -> Json:
         """Everything the Media page shows for this server, without secrets."""
         result: Json = {**self.server.public(), "ok": True, "error": None}
@@ -518,3 +781,55 @@ class MediaSources:
         """Every server's summary; one failing server doesn't hide the rest."""
         clients = list(self._clients.values())
         return list(await asyncio.gather(*(c.summary() for c in clients)))
+
+    def _arr(self, media: Media, role: Role) -> list[MediaClient]:
+        kind = ARR_FOR[media]
+        return [
+            c
+            for c in self._clients.values()
+            if c.server.kind == kind and c.server.role == role
+        ]
+
+    def _remote(self, media: Media) -> MediaClient:
+        remote = self._arr(media, "active")
+        if not remote:
+            raise MediaSourceError(f"No remote {ARR_FOR[media]} is set up")
+        return remote[0]
+
+    async def search(self, media: Media, term: str) -> list[Json]:
+        """Look a title up on the remote server and mark what's already owned.
+
+        A local server that can't be reached just isn't counted.
+        """
+        remote = self._remote(media)
+        local = self._arr(media, "archive")
+        results, remote_ids, *local_ids = await asyncio.gather(
+            remote.lookup(term),
+            remote.library_ids(),
+            *(client.library_ids() for client in local),
+            return_exceptions=True,
+        )
+        for part in (results, remote_ids):
+            if isinstance(part, BaseException):
+                raise part
+        owned_locally: set[int] = set()
+        for ids in local_ids:
+            if isinstance(ids, set):
+                owned_locally |= ids
+            elif not isinstance(ids, MediaSourceError):
+                raise ids
+        assert isinstance(remote_ids, set)
+        return parse_lookup(remote.server.kind, results, remote_ids, owned_locally)
+
+    async def add(
+        self, media: Media, ident: int, prefs: RequestPrefs | None = None
+    ) -> Json:
+        """Add a title to the remote server only."""
+        return await self._remote(media).add(ident, prefs)
+
+    async def remote_profiles(self, media: Media) -> list[str]:
+        """Quality profile names on the remote server, or none if unreachable."""
+        try:
+            return await self._remote(media).quality_profiles()
+        except MediaSourceError:
+            return []

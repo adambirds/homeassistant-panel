@@ -22,6 +22,7 @@ CONF_CALENDAR_ENTITIES: Final = "calendar_entities"
 CONF_MEDIA_SERVERS: Final = "media_servers"
 CONF_CHECKS: Final = "checks"
 CONF_GRAFANA: Final = "grafana"
+CONF_MEDIA_REQUESTS: Final = "media_requests"
 
 ENTITY_OPTIONS: Final = (
     CONF_WEATHER_ENTITY,

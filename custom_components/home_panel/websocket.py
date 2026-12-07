@@ -8,9 +8,15 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 import probatio as vol
 
-from .const import CONF_MEDIA_SERVERS, DOMAIN, ENTITY_OPTIONS, LIST_OPTIONS
+from .const import (
+    CONF_MEDIA_REQUESTS,
+    CONF_MEDIA_SERVERS,
+    DOMAIN,
+    ENTITY_OPTIONS,
+    LIST_OPTIONS,
+)
 from .grafana_api import GrafanaSourceError
-from .media_api import MediaServer
+from .media_api import MediaServer, MediaSourceError, RequestPrefs
 from .media_discovery import discovered_servers
 from .smartthings_bridge import BridgeError, appliance_status, send_command
 from .weather_api import WeatherSourceError
@@ -32,6 +38,8 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_servers)
     websocket_api.async_register_command(hass, ws_appliance_status)
     websocket_api.async_register_command(hass, ws_appliance_command)
+    websocket_api.async_register_command(hass, ws_media_search)
+    websocket_api.async_register_command(hass, ws_media_add)
 
 
 def _entry(hass: HomeAssistant) -> HomePanelConfigEntry | None:
@@ -219,3 +227,60 @@ async def ws_appliance_command(
         connection.send_error(msg["id"], ERR_SOURCE, str(err))
         return
     connection.send_result(msg["id"], {})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "home_panel/media/search",
+        vol.Required("media"): vol.In(["movie", "series"]),
+        vol.Required("query"): vol.All(str, vol.Length(min=1, max=100)),
+    }
+)
+@websocket_api.async_response
+async def ws_media_search(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Search for a film or series and say where it already is."""
+    entry = _entry(hass)
+    if entry is None:
+        connection.send_error(msg["id"], ERR_NOT_SET_UP, "Home Panel is not set up")
+        return
+    media = entry.runtime_data.media
+    media.sync(media_servers(hass, dict(entry.options)))
+    try:
+        results = await media.search(msg["media"], msg["query"].strip())
+    except MediaSourceError as err:
+        connection.send_error(msg["id"], ERR_SOURCE, str(err))
+        return
+    connection.send_result(msg["id"], {"results": results})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "home_panel/media/add",
+        vol.Required("media"): vol.In(["movie", "series"]),
+        vol.Required("id"): vol.All(int, vol.Range(min=1)),
+    }
+)
+@websocket_api.async_response
+async def ws_media_add(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Add a film or series to the remote server and start downloading it."""
+    entry = _entry(hass)
+    if entry is None:
+        connection.send_error(msg["id"], ERR_NOT_SET_UP, "Home Panel is not set up")
+        return
+    media = entry.runtime_data.media
+    media.sync(media_servers(hass, dict(entry.options)))
+    try:
+        prefs = RequestPrefs.from_dict(entry.options.get(CONF_MEDIA_REQUESTS))
+        added = await media.add(msg["media"], msg["id"], prefs)
+    except MediaSourceError as err:
+        connection.send_error(msg["id"], ERR_SOURCE, str(err))
+        return
+    connection.send_result(msg["id"], added)

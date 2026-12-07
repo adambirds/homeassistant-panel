@@ -17,5 +17,5 @@
   "issue_tracker": "https://github.com/adambirds/homeassistant-panel/issues",
   "requirements": ["icmplib>=3.0.4"],
   "single_config_entry": true,
-  "version": "0.4.0"
+  "version": "0.5.0"
 }

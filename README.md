@@ -37,7 +37,11 @@ Home Assistant sidebar.
   Shark robots
 - **Media**: what's playing on Plex, downloads from qBittorrent, Sonarr and
   Radarr, the next two weeks of TV and films with posters, and each library's
-  size and free space
+  size and free space. Search for a film or series to see whether it's already
+  on the remote or home server, and add it to the remote server to start
+  downloading. Pick the quality profiles and Radarr's minimum availability under
+  **Configure → Media requests**; without them it uses each library's most
+  common profile
 - **Calendar**: the next 14 days from the calendars you choose, such as iCloud
   through the CalDAV integration
 - **Weather**

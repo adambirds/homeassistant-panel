@@ -16,7 +16,8 @@ import { LitElement, css, html, nothing } from "lit";
 import { attr, friendlyName, isAvailable } from "../lib/entities";
 import { bytes, clock, dayHeading, duration, speed } from "../lib/format";
 import { icon } from "../lib/icons";
-import { mergeReleases } from "../lib/media";
+import { mergeReleases, searchKinds } from "../lib/media";
+import "../components/media-search";
 import type {
   HassEntity,
   HomeAssistant,
@@ -257,6 +258,7 @@ export class HpMediaView extends LitElement {
     const films = mergeReleases(servers.filter((s) => s.kind === "radarr").map((s) => s.upcoming ?? []));
     return html`
       ${this._nowPlaying()}
+      <hp-media-search .hass=${this.hass} .kinds=${searchKinds(servers)}></hp-media-search>
       ${failing.length
         ? html`<section class="panel card warn">
             ${failing.map(

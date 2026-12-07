@@ -28,7 +28,7 @@ from custom_components.home_panel.media_api import (
 
 SONARR = MediaServer(
     id="s1",
-    name="Amsterdam",
+    name="Seedbox",
     kind="sonarr",
     url="https://media.example.com/sonarr",
     api_key="secret-key",
