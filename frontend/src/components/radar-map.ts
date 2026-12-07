@@ -7,9 +7,12 @@ import { icon } from "../lib/icons";
 import type { HomeAssistant, Radar } from "../lib/types";
 import { theme } from "../styles";
 
-const BASE_TILES = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
-const BASE_ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
+// Esri's dark grey canvas needs no key. Place names sit on a separate layer
+// so they can be drawn above the radar.
+const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas";
+const BASE_TILES = `${ESRI}/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}`;
+const LABEL_TILES = `${ESRI}/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}`;
+const BASE_ATTRIBUTION = "Map &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors";
 const FRAME_MS = 600;
 const HOLD_LAST_MS = 1800;
 const REFRESH_MS = 5 * 60_000;
@@ -73,11 +76,14 @@ export class HpRadarMap extends LitElement {
       attributionControl: true,
       scrollWheelZoom: !this.compact,
     });
-    L.tileLayer(BASE_TILES, {
-      attribution: BASE_ATTRIBUTION,
-      subdomains: "abcd",
-      maxZoom: 19,
-    }).addTo(this._map);
+    this._map.createPane("labels");
+    const labels = this._map.getPane("labels");
+    if (labels) {
+      labels.style.zIndex = "450";
+      labels.style.pointerEvents = "none";
+    }
+    L.tileLayer(BASE_TILES, { attribution: BASE_ATTRIBUTION, maxZoom: 16, className: "base-tiles" }).addTo(this._map);
+    L.tileLayer(LABEL_TILES, { pane: "labels", maxZoom: 16 }).addTo(this._map);
     L.circleMarker(home, {
       radius: 6,
       color: "#38e1ff",
@@ -237,6 +243,9 @@ export class HpRadarMap extends LitElement {
         background: rgba(7, 16, 28, 0.9);
         color: var(--hp-text);
         border-color: var(--hp-line-soft);
+      }
+      .base-tiles {
+        filter: brightness(0.55) contrast(1.15) saturate(1.3) hue-rotate(-12deg);
       }
       .home-marker {
         filter: drop-shadow(0 0 6px #38e1ff);

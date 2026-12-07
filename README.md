@@ -30,7 +30,7 @@ temperature and humidity when its area has those sensors set (Settings → Areas
 |---|---|---|
 | Rain radar | [RainViewer](https://www.rainviewer.com/api.html) (last 2 hours, every 10 minutes) | No |
 | Rain in the next 3 hours | [Open-Meteo](https://open-meteo.com/) 15-minute forecast | No |
-| Base map | [CARTO](https://carto.com/basemaps) dark map, © OpenStreetMap contributors | No |
+| Base map | Esri World Dark Gray Canvas, © Esri, HERE, Garmin, OpenStreetMap contributors | No |
 | Everything else | Your Home Assistant entities | – |
 
 The integration fetches the radar frame list and the rain forecast and caches
