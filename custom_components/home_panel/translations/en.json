@@ -83,7 +83,7 @@
         },
         "data_description": {
           "name": "Shown on the Media page, such as \"Amsterdam\".",
-          "url": "Including any URL base, such as https://example.com/sonarr.",
+          "url": "Including any URL base, for example /sonarr on the end.",
           "role": "Active servers show downloads; archive servers show what is stored.",
           "api_key": "Sonarr and Radarr only.",
           "username": "qBittorrent only.",
