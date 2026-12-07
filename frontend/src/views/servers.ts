@@ -24,6 +24,7 @@ import {
   securityTotal,
   shortHost,
   sparkBars,
+  splitHostPings,
   uptimeLabel,
 } from "../lib/servers";
 import type { GrafanaSummary, HomeAssistant, HostSummary, ServerCheck, ServersResult } from "../lib/types";
@@ -150,42 +151,47 @@ export class HpServersView extends LitElement {
     </div>`;
   }
 
-  private _checks(checks: ServerCheck[]) {
+  private _checkDetail(check: ServerCheck): string {
+    if (check.status === "pending") return "Waiting for the first run";
+    const since = check.since
+      ? ` · ${check.status === "up" ? "up" : "down"} since ${relativeTime(isoFromEpoch(check.since), this.now).replace(/ ago$/, "")}`
+      : "";
+    return `${check.detail}${since}`;
+  }
+
+  private _checks(checks: ServerCheck[], hasHosts: boolean) {
     if (checks.length === 0) {
-      return html`<section class="panel empty-card">
-        Add ping, TCP or HTTP checks in Settings → Devices & services → Home Panel → Configure → <b>Add a server check</b>.
-      </section>`;
+      return hasHosts
+        ? nothing
+        : html`<section class="panel empty-card">
+            Add ping, TCP or HTTP checks in Settings → Devices & services → Home Panel → Configure → <b>Add a server check</b>.
+          </section>`;
     }
     return html`<section class="panel card">
       <div class="row">
         <span class="cyan">${icon(mdiLanConnect, 24)}</span>
         <h2 class="heading">Checks</h2>
         <span class="spacer"></span>
-        <span class="label">Last 24 h</span>
+        <span class="label">Latency · last hour</span>
       </div>
-      ${groupChecks(checks).map(
-        ([group, list]) => html`${group ? html`<p class="label group">${group}</p>` : nothing}
-          <div class="list">
+      <div class="grid checks" style="--min: 290px">
+        ${groupChecks(checks).map(
+          ([group, list]) => html`<div class="tile group-card ${list.some((c) => c.status === "down") ? "has-down" : ""}">
+            <p class="label">${group || "Other"}</p>
             ${list.map(
-              (check) => html`<div class="item check">
-                <span class="dot ${check.status}" title=${check.status}></span>
-                <div class="grow">
-                  <p class="ellipsis"><b>${check.name}</b> <span class="muted tiny">${KIND_LABEL[check.kind]}</span></p>
-                  <p class="muted tiny ellipsis" title=${check.target}>
-                    ${check.status === "pending"
-                      ? "Waiting for the first run"
-                      : `${check.detail}${check.since ? ` · ${check.status === "up" ? "up" : "down"} since ${relativeTime(isoFromEpoch(check.since), this.now).replace(/ ago$/, "")}` : ""}`}
-                  </p>
-                </div>
+              (check) => html`<div class="crow check" title="${check.target}\n${this._checkDetail(check)}">
+                <span class="dot ${check.status}"></span>
+                <span class="grow ellipsis">${check.name} <span class="muted tiny">${KIND_LABEL[check.kind]}</span></span>
+                ${check.uptime !== null && check.uptime < 100
+                  ? html`<span class="amber tiny">${uptimeLabel(check.uptime)}</span>`
+                  : nothing}
                 ${this._spark(check)}
-                <div class="nums">
-                  <b class=${check.status === "down" ? "red" : ""}>${latencyLabel(check.latency_ms)}</b>
-                  <span class="muted tiny">${uptimeLabel(check.uptime)}</span>
-                </div>
+                <b class="lat ${check.status === "down" ? "red" : ""}">${check.status === "down" ? "down" : latencyLabel(check.latency_ms)}</b>
               </div>`,
             )}
           </div>`,
-      )}
+        )}
+      </div>
     </section>`;
   }
 
@@ -197,15 +203,24 @@ export class HpServersView extends LitElement {
     </div>`;
   }
 
-  private _host(host: HostSummary) {
+  private _host(host: HostSummary, ping: ServerCheck | undefined) {
     const open = this._open.has(host.host);
     const appsDown = host.apps.filter((a) => !a.up);
-    return html`<div class="tile host ${host.reporting ? "" : "silent"}">
+    const pingDown = ping?.status === "down";
+    const ok = host.reporting && !pingDown;
+    return html`<div class="tile host ${ok ? "" : "silent"}">
       <div class="row">
-        <span class="dot ${host.reporting ? "up" : "down"}"></span>
+        <span class="dot ${ok ? "up" : "down"}"></span>
         <b class="grow">${shortHost(host.host)}</b>
         <span class="muted tiny">${host.reporting ? (host.uptime !== null ? `up ${duration(host.uptime)}` : "") : "not reporting"}</span>
       </div>
+      ${ping
+        ? html`<div class="crow ping" title="${ping.target}\n${this._checkDetail(ping)}">
+            <span class="muted tiny grow">Ping ${ping.uptime !== null ? `· ${uptimeLabel(ping.uptime)}` : ""}</span>
+            ${this._spark(ping)}
+            <b class="lat ${pingDown ? "red" : ""}">${pingDown ? "down" : latencyLabel(ping.latency_ms)}</b>
+          </div>`
+        : nothing}
       ${this._meter("CPU", host.cpu, host.load !== null ? `load ${host.load} · ${host.cores} cores` : "")}
       ${this._meter("Memory", host.memory, host.memory_total ? `of ${bytes(host.memory_total)}` : "")}
       ${this._meter("Disk", host.disk, host.disk_total ? `of ${bytes(host.disk_total)}` : "")}
@@ -234,14 +249,14 @@ export class HpServersView extends LitElement {
     </div>`;
   }
 
-  private _hosts(grafana: GrafanaSummary) {
+  private _hosts(grafana: GrafanaSummary, pings: Map<string, ServerCheck>) {
     if (grafana.hosts.length === 0) return nothing;
     return html`<section class="panel card">
       <div class="row">
         <span class="violet">${icon(mdiServerNetwork, 24)}</span>
         <h2 class="heading">Servers</h2>
       </div>
-      <div class="grid" style="--min: 260px">${grafana.hosts.map((host) => this._host(host))}</div>
+      <div class="grid" style="--min: 230px">${grafana.hosts.map((host) => this._host(host, pings.get(host.host)))}</div>
     </section>`;
   }
 
@@ -324,10 +339,16 @@ export class HpServersView extends LitElement {
         : html`<section class="panel empty-card">Loading servers…</section>`;
     }
     const grafana = data.grafana;
+    const hosts = grafana?.hosts ?? [];
+    const { pings, rest } = splitHostPings(
+      hosts.map((h) => h.host),
+      data.checks,
+    );
     return html`
       ${this._summary(data)}
       ${grafana ? this._alerts(grafana) : nothing}
-      ${this._checks(data.checks)}
+      ${grafana ? this._hosts(grafana, pings) : nothing}
+      ${this._checks(rest, pings.size > 0)}
       ${data.grafana_error
         ? html`<section class="panel card warn"><p class="small">Grafana: ${data.grafana_error}</p></section>`
         : nothing}
@@ -338,8 +359,7 @@ export class HpServersView extends LitElement {
           </section>`
         : nothing}
       ${grafana
-        ? html`${this._hosts(grafana)}
-            <div class="columns">${this._dependencies(grafana)} ${this._credentials(grafana)}</div>`
+        ? html`<div class="columns">${this._dependencies(grafana)} ${this._credentials(grafana)}</div>`
         : nothing}
     `;
   }
@@ -386,33 +406,43 @@ export class HpServersView extends LitElement {
         background: var(--hp-red);
         box-shadow: 0 0 8px var(--hp-red);
       }
-      .check {
-        gap: 12px;
+      .group-card {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 10px 12px;
+      }
+      .group-card.has-down {
+        border-color: rgba(255, 92, 122, 0.5);
+      }
+      .group-card .label {
+        margin: 0 0 2px;
+      }
+      .check .dot {
+        width: 8px;
+        height: 8px;
+      }
+      .lat {
+        width: 52px;
+        text-align: right;
+        flex: none;
+        font-size: 13px;
       }
       .spark {
         display: flex;
         align-items: flex-end;
-        gap: 1px;
-        width: 120px;
-        height: 26px;
+        width: 72px;
+        height: 16px;
         flex: none;
       }
       .spark i {
         flex: 1;
         min-height: 2px;
         background: rgba(78, 205, 255, 0.55);
-        border-radius: 1px;
       }
       .spark i.fail {
         height: 100%;
         background: rgba(255, 92, 122, 0.7);
-      }
-      .nums {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-end;
-        width: 64px;
-        flex: none;
       }
       .host {
         display: flex;

@@ -20,6 +20,27 @@ export function shortHost(host: string): string {
   return match?.[1] ?? host;
 }
 
+/**
+ * Splits off the ping check for each Grafana host (a ping check named after the
+ * host, e.g. "adb-lon-ws03" or "ws03") so it can show on the host's tile.
+ */
+export function splitHostPings(
+  hosts: string[],
+  checks: ServerCheck[],
+): { pings: Map<string, ServerCheck>; rest: ServerCheck[] } {
+  const pings = new Map<string, ServerCheck>();
+  const rest: ServerCheck[] = [];
+  for (const check of checks) {
+    const host =
+      check.kind === "ping"
+        ? hosts.find((h) => !pings.has(h) && (check.name === h || shortHost(check.name) === shortHost(h)))
+        : undefined;
+    if (host) pings.set(host, check);
+    else rest.push(check);
+  }
+  return { pings, rest };
+}
+
 /** Height of each sparkline bar as a 0–1 fraction of the slowest probe, or null for a failure. */
 export function sparkBars(history: (number | null)[]): (number | null)[] {
   const max = Math.max(1, ...history.filter((v): v is number => v !== null));

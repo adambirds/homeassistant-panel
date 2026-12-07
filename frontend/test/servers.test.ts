@@ -8,6 +8,7 @@ import {
   latencyLabel,
   level,
   shortHost,
+  splitHostPings,
   sparkBars,
   uptimeLabel,
 } from "../src/lib/servers";
@@ -48,6 +49,19 @@ describe("groupChecks", () => {
       ["ws04", ["b", "d"]],
       ["", ["a"]],
     ]);
+  });
+});
+
+describe("splitHostPings", () => {
+  it("moves each host's ping check to the host and keeps the rest", () => {
+    const ping = (name: string): ServerCheck => ({ ...check(name, "Servers"), kind: "ping" });
+    const checks = [ping("adb-lon-ws03"), ping("ws04"), ping("router"), check("adb-lon-ms03", "Sites")];
+    const { pings, rest } = splitHostPings(["adb-lon-ws03", "adb-lon-ws04", "adb-lon-ms03"], checks);
+    expect([...pings].map(([host, c]) => [host, c.name])).toEqual([
+      ["adb-lon-ws03", "adb-lon-ws03"],
+      ["adb-lon-ws04", "ws04"],
+    ]);
+    expect(rest.map((c) => c.name)).toEqual(["router", "adb-lon-ms03"]);
   });
 });
 
