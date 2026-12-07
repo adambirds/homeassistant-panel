@@ -34,6 +34,19 @@ AVAILABILITIES: tuple[str, ...] = ("announced", "inCinemas", "released")
 ARR_FOR: dict[Media, Kind] = {"movie": "radarr", "series": "sonarr"}
 # Sonarr and Radarr name the external id differently.
 ID_FIELD: dict[Kind, str] = {"sonarr": "tvdbId", "radarr": "tmdbId"}
+ADD_FIELDS: dict[Kind, tuple[str, ...]] = {
+    "radarr": ("tmdbId", "imdbId", "title", "originalTitle", "year", "titleSlug"),
+    "sonarr": (
+        "tvdbId",
+        "imdbId",
+        "tvMazeId",
+        "title",
+        "year",
+        "titleSlug",
+        "seriesType",
+        "seasons",
+    ),
+}
 
 
 class MediaSourceError(SourceError):
@@ -462,14 +475,15 @@ def add_payload(
         root = root_paths[0] if root_paths else None
     if not isinstance(profile, int) or not root:
         raise MediaSourceError(f"The remote {kind} has no quality profile or folder")
+    # Only the fields that describe the title: the lookup also returns the
+    # server's own record ids (such as movieMetadataId), and sending those back
+    # can tie the new entry to a different title already on the server.
     body: Json = {
-        **found,
-        "qualityProfileId": profile,
-        "rootFolderPath": root,
-        "monitored": True,
+        key: found[key] for key in ADD_FIELDS[kind] if found.get(key) is not None
     }
-    body.pop("id", None)
-    body.pop("path", None)
+    body.update(
+        {"qualityProfileId": profile, "rootFolderPath": root, "monitored": True}
+    )
     if kind == "radarr":
         body["minimumAvailability"] = prefs.radarr_availability
         body["addOptions"] = {"searchForMovie": True}
@@ -500,6 +514,7 @@ class MediaClient:
         self._live: TTLCache[Json] = TTLCache(live_ttl)
         self._slow: TTLCache[Json] = TTLCache(slow_ttl)
         self._cookie: str | None = None
+        self._login_lock = asyncio.Lock()
         self._ids: TTLCache[set[int]] = TTLCache(LIBRARY_IDS_SECONDS)
 
     async def _request(
@@ -550,47 +565,61 @@ class MediaClient:
         finally:
             response.release()
 
-    async def _login(self) -> None:
-        """Start a qBittorrent session. Skipped when no username is set."""
+    async def _login(self, stale: str | None = None) -> None:
+        """Start a qBittorrent session. Skipped when no username is set.
+
+        Logins run one at a time; a caller whose session (``stale``) has
+        already been replaced by another login just uses the new one.
+        """
         if not self.server.username:
             return
-        self._cookie = None
-        response = await self._request(
-            "POST",
-            "/api/v2/auth/login",
-            data={"username": self.server.username, "password": self.server.password},
-        )
-        try:
-            body = await response.text()
-            cookie = next(
-                (
-                    f"{name}={morsel.value}"
-                    for name, morsel in response.cookies.items()
-                    if "SID" in name
-                ),
-                None,
+        async with self._login_lock:
+            if self._cookie is not None and self._cookie != stale:
+                return
+            self._cookie = None
+            response = await self._request(
+                "POST",
+                "/api/v2/auth/login",
+                data={
+                    "username": self.server.username,
+                    "password": self.server.password,
+                },
             )
-        finally:
-            response.release()
-        if body.strip() != "Ok." or cookie is None:
-            raise MediaAuthError(f"{self.server.name} rejected the login")
-        self._cookie = cookie
+            try:
+                body = await response.text()
+                cookie = next(
+                    (
+                        f"{name}={morsel.value}"
+                        for name, morsel in response.cookies.items()
+                        if "SID" in name
+                    ),
+                    None,
+                )
+            finally:
+                response.release()
+            if body.strip() != "Ok.":
+                raise MediaAuthError(f"{self.server.name} rejected the login")
+            # "Ok." without a new cookie means the session sent along (from the
+            # shared cookie jar) is still valid, so keep using that one.
+            self._cookie = cookie or ""
 
     async def _qbit_json(
         self, path: str, params: Mapping[str, str] | None = None
     ) -> Any:
         if self._cookie is None:
             await self._login()
+        used = self._cookie
         try:
             return await self._json(path, params)
         except MediaAuthError:
             # The session expired: log in again once.
-            await self._login()
+            await self._login(stale=used)
             return await self._json(path, params)
 
     async def check(self) -> None:
         """Raise unless the server answers with these credentials."""
         if self.server.kind == "qbittorrent":
+            self._cookie = None
             await self._login()
             await self._qbit_json("/api/v2/transfer/info")
         else:
@@ -726,9 +755,14 @@ class MediaClient:
                     first = languages[0]
                     legacy = first.get("id") if isinstance(first, Mapping) else None
         body = add_payload(kind, found, library, profiles, roots, legacy, prefs)
-        await self._send(self._library_path(), body)
+        created = await self._send(self._library_path(), body)
         self._ids = TTLCache(LIBRARY_IDS_SECONDS)
-        return {"id": ident, "title": _text(found.get("title"))}
+        if not isinstance(created, Mapping) or created.get(ID_FIELD[kind]) != ident:
+            other = _text(created.get("title")) if isinstance(created, Mapping) else ""
+            raise MediaSourceError(
+                f"The {kind} added {other or 'something else'} instead; check it"
+            )
+        return {"id": ident, "title": _text(created.get("title"))}
 
     async def summary(self) -> Json:
         """Everything the Media page shows for this server, without secrets."""

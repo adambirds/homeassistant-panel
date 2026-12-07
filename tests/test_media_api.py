@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
@@ -264,6 +265,34 @@ async def test_qbittorrent_logs_in_and_reuses_cookie(
     gets: list[Any] = [c[3] for c in aioclient_mock.mock_calls if c[0] == "GET"]
     assert all(h["Cookie"] == "SID=abc" for h in gets)
     assert "secret-password" not in repr(summary)
+
+
+async def test_qbittorrent_ok_without_a_new_cookie_is_a_login(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    # qBittorrent answers "Ok." with no cookie when the session sent is valid.
+    aioclient_mock.post(f"{QBIT.url}/api/v2/auth/login", text="Ok.")
+    aioclient_mock.get(f"{QBIT.url}/api/v2/transfer/info", json={})
+    client = MediaClient(async_get_clientsession(hass), QBIT, 30, 900)
+
+    await client.check()
+
+
+async def test_qbittorrent_expired_session_logs_in_once(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    aioclient_mock.post(
+        f"{QBIT.url}/api/v2/auth/login", text="Ok.", cookies={"SID": "new"}
+    )
+    client = MediaClient(async_get_clientsession(hass), QBIT, 30, 900)
+    client._cookie = "SID=old"
+
+    # Two requests found SID=old expired; only the first logs in again.
+    await asyncio.gather(client._login(stale="SID=old"), client._login(stale="SID=old"))
+
+    logins = [c for c in aioclient_mock.mock_calls if c[1].path.endswith("login")]
+    assert len(logins) == 1
+    assert client._cookie == "SID=new"
 
 
 async def test_qbittorrent_rejected_login(

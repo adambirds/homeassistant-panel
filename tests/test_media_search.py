@@ -114,14 +114,24 @@ def test_add_payload_follows_the_library() -> None:
         {"qualityProfileId": 1, "rootFolderPath": "/old"},
     ]
     roots = [{"path": "/data/films"}, {"path": "/data/other"}]
-    body = add_payload("radarr", {**MOVIE, "id": 0}, library, [], roots)
+    found = {**MOVIE, "id": 0, "movieMetadataId": 70, "path": "/x", "hasFile": False}
+    body = add_payload("radarr", found, library, [], roots)
     assert body["qualityProfileId"] == 4
     assert body["rootFolderPath"] == "/data/films"
     assert body["monitored"] is True
     assert body["addOptions"] == {"searchForMovie": True}
     assert body["minimumAvailability"] == "released"
-    assert "id" not in body
     assert body["tmdbId"] == 101
+    assert set(body) == {
+        "tmdbId",
+        "title",
+        "year",
+        "qualityProfileId",
+        "rootFolderPath",
+        "monitored",
+        "minimumAvailability",
+        "addOptions",
+    }
 
 
 def test_add_payload_falls_back_for_an_empty_library() -> None:
@@ -199,7 +209,9 @@ async def test_add_sends_only_to_the_remote_server(
     )
     aioclient_mock.get(f"{url}/api/v3/qualityprofile", json=[{"id": 1}])
     aioclient_mock.get(f"{url}/api/v3/rootfolder", json=[{"path": "/films"}])
-    aioclient_mock.post(f"{url}/api/v3/movie", json={"id": 99})
+    aioclient_mock.post(
+        f"{url}/api/v3/movie", json={"id": 99, "tmdbId": 101, "title": "Example Film"}
+    )
     media = sources(hass, REMOTE_RADARR, LOCAL_RADARR)
 
     added = await media.add("movie", 101)
@@ -243,7 +255,7 @@ async def test_add_series_on_sonarr_v3_sets_a_language_profile(
     aioclient_mock.get(f"{url}/api/v3/rootfolder", json=[{"path": "/tv"}])
     aioclient_mock.get(f"{url}/api/v3/system/status", json={"version": "3.0.10"})
     aioclient_mock.get(f"{url}/api/v3/languageprofile", json=[{"id": 1}])
-    aioclient_mock.post(f"{url}/api/v3/series", json={"id": 1})
+    aioclient_mock.post(f"{url}/api/v3/series", json={"id": 1, "tvdbId": 9})
     media = sources(hass, REMOTE_SONARR)
 
     await media.add("series", 9)
@@ -310,3 +322,20 @@ async def test_remote_profiles(
     media = sources(hass, REMOTE_RADARR)
     assert await media.remote_profiles("movie") == ["Any", "HD"]
     assert await media.remote_profiles("series") == []
+
+
+async def test_add_reports_when_the_server_adds_another_title(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    url = REMOTE_RADARR.url
+    aioclient_mock.get(f"{url}/api/v3/movie/lookup/tmdb", json=MOVIE)
+    aioclient_mock.get(f"{url}/api/v3/movie", json=[])
+    aioclient_mock.get(f"{url}/api/v3/qualityprofile", json=[{"id": 1}])
+    aioclient_mock.get(f"{url}/api/v3/rootfolder", json=[{"path": "/films"}])
+    aioclient_mock.post(
+        f"{url}/api/v3/movie", json={"id": 5, "tmdbId": 70, "title": "Wrong Film"}
+    )
+    media = sources(hass, REMOTE_RADARR)
+
+    with pytest.raises(MediaSourceError, match="Wrong Film instead"):
+        await media.add("movie", 101)
