@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { findAppliances, finishTime, isRunning, progressPercent } from "../src/lib/appliances";
 import { entity, fakeHass } from "./fixtures";
 
-function kitchen(state = "run") {
+function kitchen(state = "run", washer = ["stop", "none"]) {
   const states = [
     entity("sensor.dishwasher_operation_state", state, { device_class: "enum" }),
     entity("sensor.dishwasher_programme_progress", "40"),
@@ -14,8 +14,8 @@ function kitchen(state = "run") {
     entity("select.dishwasher_active_programme", "eco_50"),
     entity("button.dishwasher_stop_programme", "unknown"),
     entity("switch.dishwasher_power", "on"),
-    entity("sensor.washer_machine_state", "stop"),
-    entity("sensor.washer_job_state", "none"),
+    entity("sensor.washer_machine_state", washer[0] ?? ""),
+    entity("sensor.washer_job_state", washer[1] ?? ""),
     entity("sensor.washer_energy", "53.8", { device_class: "energy" }),
     entity("sensor.washer_energy_saved", "0", { device_class: "energy" }),
     entity("sensor.lamp_power", "4", { device_class: "power" }),
@@ -52,5 +52,12 @@ describe("findAppliances", () => {
     const after = new Date("2026-12-07T13:00:00Z");
     expect(dishwasher && finishTime(dishwasher, before)?.toISOString()).toBe("2026-12-07T12:30:00.000Z");
     expect(dishwasher && finishTime(dishwasher, after)).toBeNull();
+  });
+
+  it("treats a finished job as done even if the machine still says run", () => {
+    const [, finished] = findAppliances(kitchen("run", ["run", "finish"]));
+    expect(finished && isRunning(finished)).toBe(false);
+    const [, spinning] = findAppliances(kitchen("run", ["run", "spin"]));
+    expect(spinning && isRunning(spinning)).toBe(true);
   });
 });

@@ -22,6 +22,9 @@ export interface Appliance {
 const STATE_SUFFIXES = ["_operation_state", "_machine_state"];
 const RUNNING = new Set(["run", "running", "active", "delayedstart", "pause", "paused"]);
 const QUIET = new Set(["off", "unknown", "unavailable", "absent", "inactive", "none", ""]);
+// Job states that mean the programme is over. SmartThings can leave a Samsung
+// washer's machine state on "run" after the job reaches "finish", so these win.
+const DONE = new Set(["finish", "finished", "end", "ready"]);
 
 function deviceClass(entity: HassEntity): string | undefined {
   const value = entity.attributes["device_class"];
@@ -72,6 +75,7 @@ export function readAppliance(hass: HomeAssistant, deviceId: string): Appliance 
 export function isRunning(appliance: Appliance): boolean {
   const state = appliance.state?.state.toLowerCase() ?? "";
   const job = appliance.job?.state.toLowerCase() ?? "";
+  if (DONE.has(job)) return false;
   return RUNNING.has(state) || (job !== "" && !QUIET.has(job));
 }
 
