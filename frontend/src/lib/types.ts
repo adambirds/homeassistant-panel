@@ -106,6 +106,15 @@ export interface MediaRelease {
   poster: string | null;
 }
 
+/** A recent grab or import from Sonarr or Radarr's history. */
+export interface MediaRecent {
+  title: string;
+  subtitle: string;
+  event: "grabbed" | "imported";
+  date: string;
+  poster: string | null;
+}
+
 export interface MediaDownload {
   title: string;
   detail: string;
@@ -129,6 +138,7 @@ export interface MediaServerSummary extends MediaServerInfo {
   error: string | null;
   upcoming?: MediaRelease[];
   queue?: MediaDownload[];
+  recent?: MediaRecent[];
   library?: MediaLibrary;
   transfer?: { download_speed: number; upload_speed: number };
 }

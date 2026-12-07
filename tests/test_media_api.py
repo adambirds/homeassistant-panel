@@ -193,6 +193,17 @@ def test_qbittorrent_downloads_sorted_by_speed() -> None:
 def mock_sonarr(aioclient_mock: AiohttpClientMocker, url: str = SONARR.url) -> None:
     aioclient_mock.get(f"{url}/api/v3/queue", json={"records": []})
     aioclient_mock.get(
+        f"{url}/api/v3/history/since",
+        json=[
+            {
+                "eventType": "downloadFolderImported",
+                "date": "2026-12-07T19:00:00Z",
+                "series": {"title": "Show"},
+                "episode": {"seasonNumber": 2, "episodeNumber": 3, "title": "Pilot"},
+            }
+        ],
+    )
+    aioclient_mock.get(
         f"{url}/api/v3/calendar",
         json=[
             {
@@ -219,6 +230,7 @@ async def test_sonarr_summary_sends_key_and_hides_it(
     assert summary["ok"] is True
     assert summary["upcoming"][0]["title"] == "Show"
     assert summary["library"]["titles"] == 1
+    assert summary["recent"][0]["subtitle"] == "S02E03 · Pilot"
     assert "secret-key" not in repr(summary)
     headers = [call[3] for call in aioclient_mock.mock_calls]
     assert all(h["X-Api-Key"] == "secret-key" for h in headers)
@@ -232,6 +244,7 @@ async def test_one_failing_server_does_not_hide_others(
         id="r1", name="Local", kind="radarr", url="http://nas:7878", api_key="k"
     )
     aioclient_mock.get("http://nas:7878/api/v3/queue", status=401)
+    aioclient_mock.get("http://nas:7878/api/v3/history/since", status=401)
     aioclient_mock.get("http://nas:7878/api/v3/calendar", status=500)
     sources = MediaSources(async_get_clientsession(hass), 30, 900)
     sources.sync([SONARR, broken])

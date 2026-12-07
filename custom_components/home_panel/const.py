@@ -23,6 +23,8 @@ CONF_MEDIA_SERVERS: Final = "media_servers"
 CONF_CHECKS: Final = "checks"
 CONF_GRAFANA: Final = "grafana"
 CONF_MEDIA_REQUESTS: Final = "media_requests"
+CONF_WEBHOOK_ID: Final = "webhook_id"
+SIGNAL_MEDIA_UPDATED: Final = f"{DOMAIN}_media_updated"
 
 ENTITY_OPTIONS: Final = (
     CONF_WEATHER_ENTITY,

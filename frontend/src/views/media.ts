@@ -6,6 +6,7 @@ import {
   mdiDownload,
   mdiFilmstrip,
   mdiHarddisk,
+  mdiHistory,
   mdiPause,
   mdiPlay,
   mdiPlex,
@@ -14,22 +15,23 @@ import {
 import { LitElement, css, html, nothing } from "lit";
 
 import { attr, friendlyName, isAvailable } from "../lib/entities";
-import { bytes, clock, dayHeading, duration, speed } from "../lib/format";
+import { bytes, clock, dayHeading, duration, relativeTime, speed } from "../lib/format";
 import { icon } from "../lib/icons";
-import { mergeReleases, searchKinds } from "../lib/media";
+import { mergeRecent, mergeReleases, refreshDelay, searchKinds } from "../lib/media";
 import "../components/media-search";
 import type {
   HassEntity,
   HomeAssistant,
   MediaDownload,
+  MediaRecent,
   MediaRelease,
   MediaServerSummary,
   PanelConfig,
+  Unsubscribe,
 } from "../lib/types";
 import { theme, views } from "../styles";
 import { define } from "../lib/define";
 
-const REFRESH_MS = 60_000;
 const KIND_LABEL = { sonarr: "Sonarr", radarr: "Radarr", qbittorrent: "qBittorrent" } as const;
 
 interface QueueItem extends MediaDownload {
@@ -52,6 +54,9 @@ export class HpMediaView extends LitElement {
   declare _error: boolean;
 
   private _timer?: number;
+  private _unsubscribe?: Promise<Unsubscribe>;
+  private _loading = false;
+  private _again = false;
 
   constructor() {
     super();
@@ -62,18 +67,48 @@ export class HpMediaView extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     void this._load();
-    this._timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void this._load();
-    }, REFRESH_MS);
+    this._subscribe();
+  }
+
+  override willUpdate(): void {
+    this._subscribe();
+  }
+
+  /** Sonarr and Radarr call Home Assistant when they grab or import something. */
+  private _subscribe(): void {
+    if (this._unsubscribe || !this.hass || !this.isConnected) return;
+    this._unsubscribe = this.hass.connection
+      .subscribeMessage(() => void this._load(), { type: "home_panel/media/subscribe" })
+      .catch((err: unknown) => {
+        console.warn("home-panel: media updates", err);
+        return () => undefined;
+      });
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    window.clearInterval(this._timer);
+    window.clearTimeout(this._timer);
+    void this._unsubscribe?.then((unsubscribe) => unsubscribe());
+    this._unsubscribe = undefined;
+  }
+
+  private _schedule(): void {
+    window.clearTimeout(this._timer);
+    if (!this.isConnected) return;
+    this._timer = window.setTimeout(() => {
+      if (document.visibilityState === "visible") void this._load();
+      else this._schedule();
+    }, refreshDelay(this._servers ?? []));
   }
 
   private async _load(): Promise<void> {
     if (!this.hass) return;
+    if (this._loading) {
+      // A webhook arrived mid-load: load once more afterwards.
+      this._again = true;
+      return;
+    }
+    this._loading = true;
     try {
       const result = await this.hass.callWS<{ servers: MediaServerSummary[] }>({ type: "home_panel/media" });
       this._servers = result.servers;
@@ -81,7 +116,46 @@ export class HpMediaView extends LitElement {
     } catch (err) {
       console.warn("home-panel: media", err);
       this._error = true;
+    } finally {
+      this._loading = false;
     }
+    if (this._again) {
+      this._again = false;
+      void this._load();
+      return;
+    }
+    this._schedule();
+  }
+
+  private _recent(items: MediaRecent[]) {
+    if (items.length === 0) return nothing;
+    return html`<section class="panel card">
+      <div class="row">
+        <span class="cyan">${icon(mdiHistory, 24)}</span>
+        <h2 class="heading">Recently added</h2>
+        <span class="spacer"></span>
+        <span class="label">Last 24 hours</span>
+      </div>
+      <div class="posters">
+        ${items.map(
+          (item) => html`<div class="release ${item.event === "imported" ? "got" : ""}">
+            <div class="poster">
+              ${item.poster
+                ? html`<img src=${item.poster} alt="" loading="lazy" referrerpolicy="no-referrer" />`
+                : html`<span>${icon(mdiFilmstrip, 30)}</span>`}
+              ${item.event === "imported"
+                ? html`<span class="got-badge" title="Ready to watch">${icon(mdiCheckCircle, 18)}</span>`
+                : nothing}
+            </div>
+            <p class="rtitle ellipsis" title=${item.title}>${item.title}</p>
+            <p class="muted tiny ellipsis" title=${item.subtitle}>${item.subtitle}</p>
+            <p class="tiny ${item.event === "imported" ? "green" : "cyan"}">
+              ${item.event === "imported" ? "Ready" : "Downloading"} · ${relativeTime(item.date, this.now)}
+            </p>
+          </div>`,
+        )}
+      </div>
+    </section>`;
   }
 
   private _players(): HassEntity[] {
@@ -256,6 +330,7 @@ export class HpMediaView extends LitElement {
     const failing = servers.filter((server) => !server.ok);
     const tv = mergeReleases(servers.filter((s) => s.kind === "sonarr").map((s) => s.upcoming ?? []));
     const films = mergeReleases(servers.filter((s) => s.kind === "radarr").map((s) => s.upcoming ?? []));
+    const recent = mergeRecent(servers.map((s) => s.recent ?? []));
     return html`
       ${this._nowPlaying()}
       <hp-media-search .hass=${this.hass} .kinds=${searchKinds(servers)}></hp-media-search>
@@ -274,7 +349,7 @@ export class HpMediaView extends LitElement {
           </section>`
         : nothing}
       ${!this._servers && !this._error ? html`<section class="panel empty-card">Loading media servers…</section>` : nothing}
-      ${this._downloads(servers)}
+      ${this._downloads(servers)} ${this._recent(recent)}
       ${servers.some((s) => s.kind === "sonarr") ? this._releases("Coming up · TV", mdiTelevisionClassic, tv) : nothing}
       ${servers.some((s) => s.kind === "radarr") ? this._releases("Coming up · Films", mdiFilmstrip, films) : nothing}
       ${this._libraries(servers)}

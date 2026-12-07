@@ -15,6 +15,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
@@ -40,9 +41,10 @@ from .const import (
 )
 from .grafana_api import GrafanaSettings, GrafanaSource
 from .media_api import MediaSources
+from .media_webhook import async_configure_servers, async_register
 from .monitor import Check, Monitor
 from .weather_api import WeatherSources
-from .websocket import async_register_commands
+from .websocket import async_register_commands, media_servers
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -117,6 +119,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: HomePanelConfigEntry) ->
             )
         )
         entry.async_create_background_task(hass, _run_checks(), "home_panel_checks")
+    entry.runtime_data.media.sync(media_servers(hass, dict(entry.options)))
+    hook = async_register(hass, entry)
+
+    async def _configure_servers(_: HomeAssistant) -> None:
+        # Once started, so the other integrations and the external URL are ready.
+        entry.runtime_data.media.sync(media_servers(hass, dict(entry.options)))
+        await async_configure_servers(hass, entry, hook)
+
+    entry.async_on_unload(async_at_started(hass, _configure_servers))
     version = await hass.async_add_executor_job(_bundle_version)
     await panel_custom.async_register_panel(
         hass,

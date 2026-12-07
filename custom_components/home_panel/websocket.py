@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 import probatio as vol
 
 from .const import (
@@ -14,6 +15,7 @@ from .const import (
     DOMAIN,
     ENTITY_OPTIONS,
     LIST_OPTIONS,
+    SIGNAL_MEDIA_UPDATED,
 )
 from .grafana_api import GrafanaSourceError
 from .media_api import MediaServer, MediaSourceError, RequestPrefs
@@ -40,6 +42,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_appliance_command)
     websocket_api.async_register_command(hass, ws_media_search)
     websocket_api.async_register_command(hass, ws_media_add)
+    websocket_api.async_register_command(hass, ws_media_subscribe)
 
 
 def _entry(hass: HomeAssistant) -> HomePanelConfigEntry | None:
@@ -144,6 +147,25 @@ async def ws_media(
     media.sync(media_servers(hass, dict(entry.options)))
     servers = await media.summary()
     connection.send_result(msg["id"], {"servers": servers})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "home_panel/media/subscribe"})
+@callback
+def ws_media_subscribe(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Tell the Media page when a server's webhook says something changed."""
+
+    @callback
+    def forward(update: dict[str, str]) -> None:
+        connection.send_message(websocket_api.event_message(msg["id"], update))
+
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(
+        hass, SIGNAL_MEDIA_UPDATED, forward
+    )
+    connection.send_result(msg["id"])
 
 
 @websocket_api.require_admin

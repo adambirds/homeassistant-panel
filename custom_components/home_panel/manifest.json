@@ -9,13 +9,16 @@
     "frontend",
     "http",
     "panel_custom",
-    "websocket_api"
+    "websocket_api",
+    "webhook"
   ],
   "documentation": "https://github.com/adambirds/homeassistant-panel",
   "integration_type": "service",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/adambirds/homeassistant-panel/issues",
-  "requirements": ["icmplib>=3.0.4"],
+  "requirements": [
+    "icmplib>=3.0.4"
+  ],
   "single_config_entry": true,
-  "version": "0.5.2"
+  "version": "0.6.0"
 }

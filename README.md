@@ -41,7 +41,8 @@ Home Assistant sidebar.
   on the remote or home server, and add it to the remote server to start
   downloading. Pick the quality profiles and Radarr's minimum availability under
   **Configure → Media requests**; without them it uses each library's most
-  common profile
+  common profile. A "Recently added" strip shows the last day's grabs and
+  imports, so even a download that finishes in seconds shows up
 - **Calendar**: the next 14 days from the calendars you choose, such as iCloud
   through the CalDAV integration
 - **Weather**
@@ -94,6 +95,16 @@ server**.
 
 The integration talks to these servers itself and caches the answers (30
 seconds for downloads, 15 minutes for upcoming releases and library sizes).
+The Media page refreshes every 10 seconds while something is downloading and
+every minute otherwise.
+
+So the page updates the moment something is grabbed or imported, the
+integration adds a **Home Panel** Webhook connection (Settings → Connect) to
+each remote Sonarr and Radarr when Home Assistant starts, pointing at a
+Home Assistant webhook with a long random address. This needs Home Assistant's
+external URL to be set and reachable from those servers; without it the page
+just refreshes on its timer. The webhook only tells the panel to refresh; it
+doesn't accept any data.
 API keys and passwords never reach the browser. Posters are loaded from
 TheTVDB and TMDB through the public links Sonarr and Radarr provide.
 

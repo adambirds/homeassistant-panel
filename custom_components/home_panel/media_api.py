@@ -28,6 +28,12 @@ QUEUE_LIMIT = 50
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=20)
 SEARCH_LIMIT = 20
 LIBRARY_IDS_SECONDS = 300
+RECENT_HOURS = 24
+RECENT_LIMIT = 30
+WEBHOOK_NAME = "Home Panel"
+# History events shown as "Recently added", by what the page calls them.
+HISTORY_EVENTS = {"grabbed": "grabbed", "downloadFolderImported": "imported"}
+WEBHOOK_TRIGGERS = ("onGrab", "onDownload", "onUpgrade", "onImportComplete")
 
 type Media = Literal["movie", "series"]
 AVAILABILITIES: tuple[str, ...] = ("announced", "inCinemas", "released")
@@ -272,6 +278,112 @@ def parse_arr_queue(kind: Kind, payload: Any) -> list[Json]:
     return queue
 
 
+def parse_history(kind: Kind, records: Any) -> list[Json]:
+    """Grabs and imports, newest first, one row per title and episode."""
+    if not isinstance(records, list):
+        raise MediaSourceError(f"Unexpected {kind} history data")
+    recent: dict[tuple[str, str], Json] = {}
+    for record in records:
+        if not isinstance(record, Mapping):
+            continue
+        event = HISTORY_EVENTS.get(_text(record.get("eventType")))
+        when = _parse_time(_text(record.get("date")))
+        if event is None or when is None:
+            continue
+        subtitle = ""
+        if kind == "sonarr":
+            item = record.get("series")
+            episode = record.get("episode")
+            if isinstance(episode, Mapping):
+                subtitle = "S{:02d}E{:02d}".format(
+                    int(_number(episode.get("seasonNumber"))),
+                    int(_number(episode.get("episodeNumber"))),
+                )
+                if name := _text(episode.get("title")):
+                    subtitle = f"{subtitle} · {name}"
+        else:
+            item = record.get("movie")
+            if isinstance(item, Mapping) and (year := int(_number(item.get("year")))):
+                subtitle = str(year)
+        if not isinstance(item, Mapping) or not (title := _text(item.get("title"))):
+            continue
+        row: Json = {
+            "title": title,
+            "subtitle": subtitle,
+            "event": event,
+            "date": when.isoformat(),
+            "poster": _poster(item),
+        }
+        key = (title, subtitle)
+        existing = recent.get(key)
+        # An import is the more useful row; otherwise keep the newest.
+        if (
+            existing is None
+            or (event == "imported" and existing["event"] != "imported")
+            or (event == existing["event"] and row["date"] > existing["date"])
+        ):
+            recent[key] = row
+    rows = sorted(recent.values(), key=lambda row: row["date"], reverse=True)
+    return rows[:RECENT_LIMIT]
+
+
+def webhook_settings(
+    schema: Any, existing: Mapping[str, Any] | None, url: str
+) -> Json | None:
+    """The Webhook connection to save, or None when ``existing`` already fits.
+
+    Built from the server's own schema, so the fields match its version.
+    """
+    template = existing
+    if template is None:
+        template = (
+            next(
+                (
+                    item
+                    for item in schema
+                    if isinstance(item, Mapping)
+                    and item.get("implementation") == "Webhook"
+                ),
+                None,
+            )
+            if isinstance(schema, list)
+            else None
+        )
+        if template is None:
+            raise MediaSourceError("The server doesn't offer Webhook connections")
+    fields = template.get("fields")
+    if not isinstance(fields, list):
+        raise MediaSourceError("Unexpected Webhook connection data")
+    current = {
+        _text(field.get("name")): field.get("value")
+        for field in fields
+        if isinstance(field, Mapping)
+    }
+    triggers = [key for key in WEBHOOK_TRIGGERS if key in template]
+    if (
+        existing is not None
+        and current.get("url") == url
+        and current.get("method") == 1
+        and all(existing.get(key) is True for key in triggers)
+    ):
+        return None
+    wanted = {"url": url, "method": 1}
+    settings: Json = {
+        **template,
+        "name": WEBHOOK_NAME,
+        "fields": [
+            {**field, "value": wanted[name]}
+            if isinstance(field, Mapping)
+            and (name := _text(field.get("name"))) in wanted
+            else field
+            for field in fields
+        ],
+    }
+    for key in triggers:
+        settings[key] = True
+    return settings
+
+
 def _disk_for(path: str, disks: Sequence[Any]) -> Mapping[str, Any] | None:
     """The mount a root folder lives on: the longest matching path."""
     best: Mapping[str, Any] | None = None
@@ -511,6 +623,8 @@ class MediaClient:
     ) -> None:
         self.server = server
         self._session = session
+        self._live_ttl = live_ttl
+        self._slow_ttl = slow_ttl
         self._live: TTLCache[Json] = TTLCache(live_ttl)
         self._slow: TTLCache[Json] = TTLCache(slow_ttl)
         self._cookie: str | None = None
@@ -637,8 +751,25 @@ class MediaClient:
         params = {"pageSize": str(QUEUE_LIMIT), include: "true"}
         if self.server.kind == "sonarr":
             params["includeEpisode"] = "true"
-        payload = await self._json("/api/v3/queue", params)
-        return {"queue": parse_arr_queue(self.server.kind, payload)}
+        since = datetime.now(UTC) - timedelta(hours=RECENT_HOURS)
+        history_params = {"date": since.strftime("%Y-%m-%dT%H:%M:%SZ"), include: "true"}
+        if self.server.kind == "sonarr":
+            history_params["includeEpisode"] = "true"
+        payload, recent = await asyncio.gather(
+            self._json("/api/v3/queue", params), self._recent(history_params)
+        )
+        result: Json = {"queue": parse_arr_queue(self.server.kind, payload)}
+        if recent is not None:
+            result["recent"] = recent
+        return result
+
+    async def _recent(self, params: Mapping[str, str]) -> list[Json] | None:
+        """Recent grabs and imports; a nice-to-have, so None on failure."""
+        try:
+            history = await self._json("/api/v3/history/since", params)
+            return parse_history(self.server.kind, history)
+        except MediaSourceError:
+            return None
 
     async def _load_slow(self) -> Json:
         if self.server.kind == "qbittorrent":
@@ -677,8 +808,8 @@ class MediaClient:
         )
         return {"upcoming": upcoming, "library": library}
 
-    async def _send(self, path: str, body: Json) -> Any:
-        response = await self._request("POST", path, json=body)
+    async def _send(self, path: str, body: Json, method: str = "POST") -> Any:
+        response = await self._request(method, path, json=body)
         try:
             return await response.json(content_type=None)
         except aiohttp.ClientError, ValueError:
@@ -770,6 +901,43 @@ class MediaClient:
             )
         return {"id": ident, "title": _text(created.get("title"))}
 
+    def invalidate(self) -> None:
+        """Forget cached answers, after the server says something changed."""
+        self._live = TTLCache(self._live_ttl)
+        self._slow = TTLCache(self._slow_ttl)
+        self._ids = TTLCache(LIBRARY_IDS_SECONDS)
+
+    async def ensure_webhook(self, url: str) -> bool:
+        """Add or update the server's Webhook connection; True if it changed."""
+        connections = await self._json("/api/v3/notification")
+        if not isinstance(connections, list):
+            raise MediaSourceError(f"Unexpected {self.server.kind} connection data")
+        existing = next(
+            (
+                item
+                for item in connections
+                if isinstance(item, Mapping)
+                and item.get("name") == WEBHOOK_NAME
+                and item.get("implementation") == "Webhook"
+            ),
+            None,
+        )
+        schema = (
+            None
+            if existing is not None
+            else await self._json("/api/v3/notification/schema")
+        )
+        settings = webhook_settings(schema, existing, url)
+        if settings is None:
+            return False
+        if existing is not None:
+            await self._send(
+                f"/api/v3/notification/{existing.get('id')}", settings, "PUT"
+            )
+        else:
+            await self._send("/api/v3/notification", settings)
+        return True
+
     async def summary(self) -> Json:
         """Everything the Media page shows for this server, without secrets."""
         result: Json = {**self.server.public(), "ok": True, "error": None}
@@ -811,6 +979,18 @@ class MediaSources:
                 else MediaClient(self._session, server, self._live_ttl, self._slow_ttl)
             )
         self._clients = clients
+
+    def client(self, server_id: str) -> MediaClient | None:
+        """The client for one server, if it's in use."""
+        return self._clients.get(server_id)
+
+    def webhook_clients(self) -> list[MediaClient]:
+        """Remote Sonarr and Radarr servers, which send webhooks."""
+        return [
+            c
+            for c in self._clients.values()
+            if c.server.kind in ("sonarr", "radarr") and c.server.role == "active"
+        ]
 
     @property
     def servers(self) -> list[MediaServer]:
