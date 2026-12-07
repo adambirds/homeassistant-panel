@@ -7,6 +7,7 @@ import { clock, dayHeading } from "../lib/format";
 import { icon } from "../lib/icons";
 import type { CalendarEvent, HomeAssistant, PanelConfig } from "../lib/types";
 import { theme, views } from "../styles";
+import { define } from "../lib/define";
 
 const DAYS = 14;
 const REFRESH_MS = 15 * 60_000;
@@ -207,7 +208,7 @@ export class HpCalendarView extends LitElement {
   ];
 }
 
-customElements.define("hp-calendar-view", HpCalendarView);
+define("hp-calendar-view", HpCalendarView);
 
 declare global {
   interface HTMLElementTagNameMap {

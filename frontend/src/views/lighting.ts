@@ -14,6 +14,7 @@ import {
 } from "../lib/lighting";
 import type { HassEntity, HomeAssistant } from "../lib/types";
 import { theme, views } from "../styles";
+import { define } from "../lib/define";
 
 export class HpLightingView extends LitElement {
   static override properties = {
@@ -264,7 +265,7 @@ export class HpLightingView extends LitElement {
   ];
 }
 
-customElements.define("hp-lighting-view", HpLightingView);
+define("hp-lighting-view", HpLightingView);
 
 declare global {
   interface HTMLElementTagNameMap {

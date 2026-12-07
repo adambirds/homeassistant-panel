@@ -26,6 +26,7 @@ import type {
   PanelConfig,
 } from "../lib/types";
 import { theme, views } from "../styles";
+import { define } from "../lib/define";
 
 const REFRESH_MS = 60_000;
 const KIND_LABEL = { sonarr: "Sonarr", radarr: "Radarr", qbittorrent: "qBittorrent" } as const;
@@ -390,7 +391,7 @@ export class HpMediaView extends LitElement {
   ];
 }
 
-customElements.define("hp-media-view", HpMediaView);
+define("hp-media-view", HpMediaView);
 
 declare global {
   interface HTMLElementTagNameMap {

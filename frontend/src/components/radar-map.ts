@@ -6,6 +6,7 @@ import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues } from "
 import { icon } from "../lib/icons";
 import type { HomeAssistant, Radar } from "../lib/types";
 import { theme } from "../styles";
+import { define } from "../lib/define";
 
 // Esri's dark grey canvas needs no key. Place names sit on a separate layer
 // so they can be drawn above the radar.
@@ -306,7 +307,7 @@ export class HpRadarMap extends LitElement {
   ];
 }
 
-customElements.define("hp-radar-map", HpRadarMap);
+define("hp-radar-map", HpRadarMap);
 
 declare global {
   interface HTMLElementTagNameMap {

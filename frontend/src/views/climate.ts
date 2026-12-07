@@ -9,6 +9,7 @@ import { icon } from "../lib/icons";
 import { average, buildRooms, entityArea, isHeating, numericState, type Room } from "../lib/rooms";
 import type { HassEntity, HomeAssistant, PanelConfig } from "../lib/types";
 import { theme, views } from "../styles";
+import { define } from "../lib/define";
 
 function comfort(value: number | null): { label: string; tone: string } {
   if (value === null) return { label: "No sensor", tone: "" };
@@ -306,7 +307,7 @@ export class HpClimateView extends LitElement {
   ];
 }
 
-customElements.define("hp-climate-view", HpClimateView);
+define("hp-climate-view", HpClimateView);
 
 declare global {
   interface HTMLElementTagNameMap {

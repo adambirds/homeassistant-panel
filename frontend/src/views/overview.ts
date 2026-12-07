@@ -23,6 +23,7 @@ import {
 } from "../lib/rooms";
 import type { Forecast, HassEntity, HomeAssistant, Nowcast, PanelConfig } from "../lib/types";
 import { theme } from "../styles";
+import { define } from "../lib/define";
 
 const CAMERA_REFRESH_MS = 10_000;
 
@@ -767,7 +768,7 @@ export class HpOverview extends LitElement {
   ];
 }
 
-customElements.define("hp-overview", HpOverview);
+define("hp-overview", HpOverview);
 
 declare global {
   interface HTMLElementTagNameMap {

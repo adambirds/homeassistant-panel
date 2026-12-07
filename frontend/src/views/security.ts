@@ -18,6 +18,7 @@ import { clock, dayHeading, relativeTime } from "../lib/format";
 import { icon } from "../lib/icons";
 import type { HassEntity, HomeAssistant, PanelConfig } from "../lib/types";
 import { theme, views } from "../styles";
+import { define } from "../lib/define";
 
 const CAMERA_REFRESH_MS = 3_000;
 const HISTORY_HOURS = 48;
@@ -430,7 +431,7 @@ export class HpSecurityView extends LitElement {
   ];
 }
 
-customElements.define("hp-security-view", HpSecurityView);
+define("hp-security-view", HpSecurityView);
 
 declare global {
   interface HTMLElementTagNameMap {

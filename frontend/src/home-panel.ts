@@ -27,6 +27,7 @@ import "./views/overview";
 import "./views/security";
 import "./views/system";
 import "./views/weather";
+import { define } from "./lib/define";
 
 type Page =
   | "overview"
@@ -518,7 +519,7 @@ export class HomePanel extends LitElement {
   ];
 }
 
-customElements.define("home-panel", HomePanel);
+define("home-panel", HomePanel);
 
 declare global {
   interface HTMLElementTagNameMap {

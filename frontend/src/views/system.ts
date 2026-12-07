@@ -15,6 +15,7 @@ import { icon } from "../lib/icons";
 import { LOW_BATTERY, batteries, offlineDevices, pendingUpdates } from "../lib/system";
 import type { HassEntity, HomeAssistant } from "../lib/types";
 import { theme, views } from "../styles";
+import { define } from "../lib/define";
 
 export class HpSystemView extends LitElement {
   static override properties = {
@@ -207,7 +208,7 @@ export class HpSystemView extends LitElement {
   ];
 }
 
-customElements.define("hp-system-view", HpSystemView);
+define("hp-system-view", HpSystemView);
 
 declare global {
   interface HTMLElementTagNameMap {

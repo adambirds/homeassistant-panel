@@ -8,6 +8,7 @@ import { clock, dayLabel, untilTime } from "../lib/format";
 import { icon } from "../lib/icons";
 import type { HassEntity, HomeAssistant, PanelConfig } from "../lib/types";
 import { theme, views } from "../styles";
+import { define } from "../lib/define";
 
 const ENERGY_DAYS = 7;
 const ENERGY_REFRESH_MS = 30 * 60_000;
@@ -377,7 +378,7 @@ export class HpAppliancesView extends LitElement {
   ];
 }
 
-customElements.define("hp-appliances-view", HpAppliancesView);
+define("hp-appliances-view", HpAppliancesView);
 
 declare global {
   interface HTMLElementTagNameMap {

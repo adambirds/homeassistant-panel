@@ -6,6 +6,7 @@ import { compassPoint, conditionLabel, dayLabel, hourLabel } from "../lib/format
 import { icon, weatherIcon } from "../lib/icons";
 import type { Forecast, HassEntity, HomeAssistant, Nowcast, PanelConfig } from "../lib/types";
 import { theme } from "../styles";
+import { define } from "../lib/define";
 
 function attr<T>(entity: HassEntity | undefined, key: string): T | undefined {
   return entity?.attributes[key] as T | undefined;
@@ -309,7 +310,7 @@ export class HpWeatherView extends LitElement {
   ];
 }
 
-customElements.define("hp-weather-view", HpWeatherView);
+define("hp-weather-view", HpWeatherView);
 
 declare global {
   interface HTMLElementTagNameMap {

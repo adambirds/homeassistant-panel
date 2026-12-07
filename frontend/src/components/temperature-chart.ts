@@ -4,6 +4,7 @@ import { areaPath, extent, historyPoints, hourly, lastValue, linePath, type Seri
 import { average } from "../lib/rooms";
 import type { HomeAssistant } from "../lib/types";
 import { theme } from "../styles";
+import { define } from "../lib/define";
 
 export interface ChartLine {
   entityId: string;
@@ -265,7 +266,7 @@ export class HpTemperatureChart extends LitElement {
   ];
 }
 
-customElements.define("hp-temperature-chart", HpTemperatureChart);
+define("hp-temperature-chart", HpTemperatureChart);
 
 declare global {
   interface HTMLElementTagNameMap {
