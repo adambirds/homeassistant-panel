@@ -11,6 +11,7 @@ import { LitElement, css, html, nothing } from "lit";
 import "../components/radar-map";
 import "../components/temperature-chart";
 import type { ChartLine } from "../components/temperature-chart";
+import { activitySensor, lastActivity } from "../lib/doorbell";
 import { conditionLabel, hourLabel, relativeTime, temperature } from "../lib/format";
 import { icon, weatherIcon } from "../lib/icons";
 import {
@@ -222,10 +223,10 @@ export class HpOverview extends LitElement {
     const picture = attr<string>(camera, "entity_picture");
     const ding = this.config.doorbell_entity ? this.hass.states[this.config.doorbell_entity] : undefined;
     const motion = this.config.motion_entity ? this.hass.states[this.config.motion_entity] : undefined;
-    const when = (entity: HassEntity | undefined): string => {
-      if (!entity) return "–";
-      const iso = entity.entity_id.startsWith("event.") ? entity.state : entity.last_changed;
-      return relativeTime(iso, this.now);
+    const sensor = activitySensor(this.hass, [this.config.doorbell_entity, this.config.motion_entity, this.config.camera_entity]);
+    const when = (kind: "ring" | "motion", entity: HassEntity | undefined): string => {
+      const last = lastActivity(kind, entity, sensor);
+      return last ? relativeTime(last.toISOString(), this.now) : "–";
     };
     if (!camera && !ding) return nothing;
     return html`
@@ -237,8 +238,8 @@ export class HpOverview extends LitElement {
             : html`<span class="cam-empty">${icon(mdiCctv, 36)}<span>Camera unavailable</span></span>`}
         </div>
         <div class="events">
-          ${ding ? html`<div class="tile"><p class="label">Last ring</p><p class="stat">${when(ding)}</p></div>` : nothing}
-          ${motion ? html`<div class="tile"><p class="label">Motion</p><p class="stat">${when(motion)}</p></div>` : nothing}
+          ${ding ? html`<div class="tile"><p class="label">Last ring</p><p class="stat">${when("ring", ding)}</p></div>` : nothing}
+          ${motion ? html`<div class="tile"><p class="label">Motion</p><p class="stat">${when("motion", motion)}</p></div>` : nothing}
         </div>
       </section>
     `;

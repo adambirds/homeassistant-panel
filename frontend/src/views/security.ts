@@ -14,6 +14,7 @@ import {
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { attr, deviceEntities, deviceName, domainOf, friendlyName, idsInDomain, isAvailable, moreInfo } from "../lib/entities";
+import { type Activity, activitySensor, lastActivity, mergeActivity, polledActivity } from "../lib/doorbell";
 import { clock, dayHeading, relativeTime } from "../lib/format";
 import { icon } from "../lib/icons";
 import type { HassEntity, HomeAssistant, PanelConfig } from "../lib/types";
@@ -28,11 +29,6 @@ interface LogbookRow {
   entity_id?: string;
   state?: string;
   when: number;
-}
-
-interface Activity {
-  kind: "ring" | "motion";
-  when: Date;
 }
 
 export class HpSecurityView extends LitElement {
@@ -79,10 +75,14 @@ export class HpSecurityView extends LitElement {
     return [this.config.doorbell_entity, this.config.motion_entity].filter((id): id is string => !!id);
   }
 
+  private _sensor() {
+    return activitySensor(this.hass, [this.config.doorbell_entity, this.config.motion_entity, this.config.camera_entity]);
+  }
+
   protected override willUpdate(changed: PropertyValues<this>): void {
     if (!changed.has("hass") || !this.hass) return;
     // Reload the activity list whenever a ring or motion happens.
-    const key = this._eventIds()
+    const key = [...this._eventIds(), this._sensor()?.entity_id ?? ""]
       .map((id) => `${id}=${this.hass.states[id]?.state ?? ""}`)
       .join(",");
     if (key !== this._eventKey) {
@@ -93,24 +93,40 @@ export class HpSecurityView extends LitElement {
 
   private async _loadActivity(): Promise<void> {
     const ids = this._eventIds();
-    if (ids.length === 0) {
+    const sensor = this._sensor()?.entity_id;
+    if (ids.length === 0 && !sensor) {
       this._activity = [];
       return;
     }
     const start = new Date(Date.now() - HISTORY_HOURS * 3_600_000);
     try {
-      const rows = await this.hass.callWS<LogbookRow[]>({
-        type: "logbook/get_events",
-        start_time: start.toISOString(),
-        entity_ids: ids,
-      });
-      this._activity = rows
+      const [rows, history] = await Promise.all([
+        ids.length
+          ? this.hass.callWS<LogbookRow[]>({
+              type: "logbook/get_events",
+              start_time: start.toISOString(),
+              entity_ids: ids,
+            })
+          : Promise.resolve([]),
+        sensor
+          ? this.hass.callWS<Record<string, { s: string; a?: Record<string, unknown> }[]>>({
+              type: "history/history_during_period",
+              start_time: start.toISOString(),
+              entity_ids: [sensor],
+              minimal_response: false,
+              no_attributes: false,
+              significant_changes_only: false,
+            })
+          : Promise.resolve<Record<string, { s: string; a?: Record<string, unknown> }[]>>({}),
+      ]);
+      const events = rows
         .filter((row) => row.state !== undefined && row.state !== "unavailable" && row.state !== "unknown")
         .map((row) => ({
           kind: row.entity_id === this.config.doorbell_entity ? ("ring" as const) : ("motion" as const),
           when: new Date(row.when * 1000),
-        }))
-        .sort((a, b) => b.when.getTime() - a.when.getTime());
+        }));
+      const polled = polledActivity(sensor ? (history[sensor] ?? []) : []).filter((a) => a.when >= start);
+      this._activity = mergeActivity(events, polled);
     } catch (err) {
       console.warn("home-panel: activity", err);
       this._activity = [];
@@ -164,8 +180,11 @@ export class HpSecurityView extends LitElement {
     const volumes = related.filter((e) => domainOf(e.entity_id) === "number" && e.entity_id.includes("volume"));
     const ring = this.config.doorbell_entity ? this.hass.states[this.config.doorbell_entity] : undefined;
     const motion = this.config.motion_entity ? this.hass.states[this.config.motion_entity] : undefined;
-    const when = (entity: HassEntity | undefined) =>
-      entity ? relativeTime(domainOf(entity.entity_id) === "event" ? entity.state : entity.last_changed, this.now) : "–";
+    const sensor = this._sensor();
+    const when = (kind: "ring" | "motion", entity: HassEntity | undefined) => {
+      const last = lastActivity(kind, entity, sensor);
+      return last ? relativeTime(last.toISOString(), this.now) : "–";
+    };
     return html`<section class="panel card camera-card">
       <div class="row">
         <h2 class="heading">${deviceId ? deviceName(this.hass, deviceId) : friendlyName(camera)}</h2>
@@ -179,8 +198,8 @@ export class HpSecurityView extends LitElement {
           : html`<span class="cam-empty">${icon(mdiCctv, 40)}<span>Camera unavailable</span><span class="tiny">Re-authenticate the camera's integration if this persists.</span></span>`}
       </button>
       <div class="facts">
-        <div class="tile"><p class="label">${icon(mdiBellRing, 14)} Last ring</p><p class="stat">${when(ring)}</p></div>
-        <div class="tile"><p class="label">${icon(mdiMotionSensor, 14)} Last motion</p><p class="stat">${when(motion)}</p></div>
+        <div class="tile"><p class="label">${icon(mdiBellRing, 14)} Last ring</p><p class="stat">${when("ring", ring)}</p></div>
+        <div class="tile"><p class="label">${icon(mdiMotionSensor, 14)} Last motion</p><p class="stat">${when("motion", motion)}</p></div>
       </div>
       ${switches.map((sw) => {
         const on = sw.state === "on";
