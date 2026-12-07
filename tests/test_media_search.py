@@ -212,6 +212,10 @@ async def test_add_sends_only_to_the_remote_server(
     aioclient_mock.post(
         f"{url}/api/v3/movie", json={"id": 99, "tmdbId": 101, "title": "Example Film"}
     )
+    aioclient_mock.get(
+        f"{url}/api/v3/movie/99",
+        json={"id": 99, "tmdbId": 101, "title": "Example Film"},
+    )
     media = sources(hass, REMOTE_RADARR, LOCAL_RADARR)
 
     added = await media.add("movie", 101)
@@ -256,6 +260,7 @@ async def test_add_series_on_sonarr_v3_sets_a_language_profile(
     aioclient_mock.get(f"{url}/api/v3/system/status", json={"version": "3.0.10"})
     aioclient_mock.get(f"{url}/api/v3/languageprofile", json=[{"id": 1}])
     aioclient_mock.post(f"{url}/api/v3/series", json={"id": 1, "tvdbId": 9})
+    aioclient_mock.get(f"{url}/api/v3/series/1", json={"id": 1, "tvdbId": 9})
     media = sources(hass, REMOTE_SONARR)
 
     await media.add("series", 9)
@@ -335,7 +340,30 @@ async def test_add_reports_when_the_server_adds_another_title(
     aioclient_mock.post(
         f"{url}/api/v3/movie", json={"id": 5, "tmdbId": 70, "title": "Wrong Film"}
     )
+    aioclient_mock.get(
+        f"{url}/api/v3/movie/5", json={"id": 5, "tmdbId": 70, "title": "Wrong Film"}
+    )
     media = sources(hass, REMOTE_RADARR)
 
     with pytest.raises(MediaSourceError, match="Wrong Film instead"):
+        await media.add("movie", 101)
+
+
+async def test_add_reads_the_stored_entry_back(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    url = REMOTE_RADARR.url
+    aioclient_mock.get(f"{url}/api/v3/movie/lookup/tmdb", json=MOVIE)
+    aioclient_mock.get(
+        f"{url}/api/v3/movie/124", json={"id": 124, "tmdbId": 5, "title": "Stored Film"}
+    )
+    aioclient_mock.get(f"{url}/api/v3/movie", json=[])
+    aioclient_mock.get(f"{url}/api/v3/qualityprofile", json=[{"id": 1}])
+    aioclient_mock.get(f"{url}/api/v3/rootfolder", json=[{"path": "/films"}])
+    aioclient_mock.post(
+        f"{url}/api/v3/movie", json={"id": 124, "tmdbId": 101, "title": "Example Film"}
+    )
+    media = sources(hass, REMOTE_RADARR)
+
+    with pytest.raises(MediaSourceError, match="Stored Film instead"):
         await media.add("movie", 101)

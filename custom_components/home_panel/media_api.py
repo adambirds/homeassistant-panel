@@ -757,6 +757,12 @@ class MediaClient:
         body = add_payload(kind, found, library, profiles, roots, legacy, prefs)
         created = await self._send(self._library_path(), body)
         self._ids = TTLCache(LIBRARY_IDS_SECONDS)
+        if isinstance(created, Mapping) and isinstance(created.get("id"), int):
+            # Read it back: the reply can name the right title even when the
+            # server has stored the entry against another one.
+            stored = await self._json(f"{self._library_path()}/{created['id']}")
+            if isinstance(stored, Mapping):
+                created = stored
         if not isinstance(created, Mapping) or created.get(ID_FIELD[kind]) != ident:
             other = _text(created.get("title")) if isinstance(created, Mapping) else ""
             raise MediaSourceError(
