@@ -34,6 +34,8 @@ export interface WasherCommand {
 export interface Washer {
   remote: boolean;
   machine: string;
+  /** washerJobState: wash, rinse, spin, finish, none… */
+  job: string;
   cycle: string | null;
   cycles: Choice[];
   settings: WasherSetting[];
@@ -294,6 +296,7 @@ export function readWasher(status: WasherStatus): Washer {
   return {
     remote: text(attribute(status, "remoteControlStatus", "remoteControlEnabled")) === "true",
     machine: text(attribute(status, "washerOperatingState", "machineState")) ?? "",
+    job: text(attribute(status, "washerOperatingState", "washerJobState")) ?? "",
     cycle,
     cycles: codes.map((code) => ({ value: code, label: cycleName(code, table) })),
     settings,
@@ -303,6 +306,18 @@ export function readWasher(status: WasherStatus): Washer {
     delayMinimum: minutes(attribute(status, "samsungce.washerDelayEnd", "minimumReservableTime")) ?? 0,
     samsungStart: Boolean(status["samsungce.washerOperatingState"]),
   };
+}
+
+/**
+ * Whether the washer is stopped, running or paused. SmartThings can leave the
+ * machine state on "run" once the job has reached "finish", so a finished job
+ * counts as stopped.
+ */
+export function washerPhase(washer: Washer): "stopped" | "running" | "paused" {
+  if (washer.job === "finish") return "stopped";
+  if (washer.machine === "run") return "running";
+  if (washer.machine === "pause") return "paused";
+  return "stopped";
 }
 
 /**

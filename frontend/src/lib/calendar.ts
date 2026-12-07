@@ -82,3 +82,82 @@ export function groupByDay(
   }
   return [...byDay.values()];
 }
+
+/** A local date as YYYY-MM-DD. */
+export function isoDate(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export function sameDay(a: Date, b: Date): boolean {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
+/**
+ * The six weeks shown for a month, Monday first: 42 local midnights starting
+ * on the Monday on or before the 1st.
+ */
+export function monthGrid(year: number, month: number): Date[] {
+  const first = new Date(year, month, 1);
+  const back = (first.getDay() + 6) % 7;
+  return Array.from({ length: 42 }, (_, index) => new Date(year, month, 1 - back + index));
+}
+
+export interface NewEvent {
+  calendar: string;
+  summary: string;
+  allDay: boolean;
+  startDate: string;
+  startTime: string;
+  endDate: string;
+  endTime: string;
+  location: string;
+  description: string;
+}
+
+export type CreateEvent =
+  | { ok: true; entityId: string; data: Record<string, string> }
+  | { ok: false; error: string };
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME = /^\d{2}:\d{2}$/;
+
+function nextDay(value: string): string {
+  const [year, month, day] = value.split("-").map(Number);
+  return isoDate(new Date(year ?? 0, (month ?? 1) - 1, (day ?? 1) + 1));
+}
+
+/**
+ * Turn the add-event form into calendar.create_event data. Times are local to
+ * Home Assistant; an all-day event's end date is exclusive, as HA expects.
+ */
+export function createEvent(form: NewEvent): CreateEvent {
+  const summary = form.summary.trim();
+  if (!summary) return { ok: false, error: "Give the event a title" };
+  if (!form.calendar) return { ok: false, error: "Pick a calendar" };
+  const endDate = form.endDate || form.startDate;
+  if (!DATE.test(form.startDate) || !DATE.test(endDate)) return { ok: false, error: "Pick a date" };
+  const data: Record<string, string> = { summary };
+  if (form.allDay) {
+    if (endDate < form.startDate) return { ok: false, error: "The end date is before the start" };
+    data["start_date"] = form.startDate;
+    data["end_date"] = nextDay(endDate);
+  } else {
+    if (!TIME.test(form.startTime) || !TIME.test(form.endTime)) return { ok: false, error: "Pick a start and end time" };
+    const start = `${form.startDate} ${form.startTime}:00`;
+    const end = `${endDate} ${form.endTime}:00`;
+    if (end <= start) return { ok: false, error: "The event must end after it starts" };
+    data["start_date_time"] = start;
+    data["end_date_time"] = end;
+  }
+  if (form.location.trim()) data["location"] = form.location.trim();
+  if (form.description.trim()) data["description"] = form.description.trim();
+  return { ok: true, entityId: form.calendar, data };
+}
+
+/** Sensible times for a new event on `day`: the next hour if it's today, else 09:00. */
+export function defaultTimes(day: Date, now: Date): { start: string; end: string } {
+  const hour = sameDay(day, now) ? Math.min(now.getHours() + 1, 23) : 9;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return { start: `${pad(hour)}:00`, end: hour === 23 ? "23:59" : `${pad(hour + 1)}:00` };
+}

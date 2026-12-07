@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { findAppliances, finishTime, isRunning, progressPercent } from "../src/lib/appliances";
+import { applianceKind, findAppliances, finishTime, isFinished, isRunning, progressPercent } from "../src/lib/appliances";
 import { entity, fakeHass } from "./fixtures";
 
 function kitchen(state = "run", washer = ["stop", "none"]) {
@@ -59,5 +59,15 @@ describe("findAppliances", () => {
     expect(finished && isRunning(finished)).toBe(false);
     const [, spinning] = findAppliances(kitchen("run", ["run", "spin"]));
     expect(spinning && isRunning(spinning)).toBe(true);
+  });
+});
+
+describe("appliance kinds", () => {
+  it("names each appliance's kind and spots a finished programme", () => {
+    const [dishwasher, washer] = findAppliances(kitchen("run", ["run", "finish"]));
+    expect(dishwasher && applianceKind(dishwasher)).toBe("dishwasher");
+    expect(washer && applianceKind(washer)).toBe("washer");
+    expect(washer && isFinished(washer)).toBe(true);
+    expect(dishwasher && isFinished(dishwasher)).toBe(false);
   });
 });

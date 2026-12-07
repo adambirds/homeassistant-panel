@@ -24,7 +24,9 @@ const RUNNING = new Set(["run", "running", "active", "delayedstart", "pause", "p
 const QUIET = new Set(["off", "unknown", "unavailable", "absent", "inactive", "none", ""]);
 // Job states that mean the programme is over. SmartThings can leave a Samsung
 // washer's machine state on "run" after the job reaches "finish", so these win.
-const DONE = new Set(["finish", "finished", "end", "ready"]);
+export const DONE = new Set(["finish", "finished", "end", "ready"]);
+
+export type ApplianceKind = "dishwasher" | "oven" | "washer" | "dryer" | "fridge" | "other";
 
 function deviceClass(entity: HassEntity): string | undefined {
   const value = entity.attributes["device_class"];
@@ -70,6 +72,22 @@ export function readAppliance(hass: HomeAssistant, deviceId: string): Appliance 
         /nearly_empty|aborted|_error|_fault/.test(entity.entity_id) && !QUIET.has(entity.state),
     ),
   };
+}
+
+/** What sort of appliance it is, from its name and entity IDs. */
+export function applianceKind(appliance: Appliance): ApplianceKind {
+  const text = `${appliance.name} ${appliance.state?.entity_id ?? ""}`.toLowerCase();
+  if (text.includes("dishwasher")) return "dishwasher";
+  if (/dryer|drier/.test(text)) return "dryer";
+  if (text.includes("wash")) return "washer";
+  if (/oven|hob|cooker|stove/.test(text)) return "oven";
+  if (/fridge|freezer|refrigerator/.test(text)) return "fridge";
+  return "other";
+}
+
+/** The programme has ended but the appliance hasn't gone back to idle yet. */
+export function isFinished(appliance: Appliance): boolean {
+  return DONE.has(appliance.job?.state.toLowerCase() ?? "");
 }
 
 export function isRunning(appliance: Appliance): boolean {

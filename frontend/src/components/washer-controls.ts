@@ -19,6 +19,7 @@ import {
   type WasherCommand,
   type WasherSetting,
   type WasherStatus,
+  washerPhase,
 } from "../lib/washer";
 import { theme, views } from "../styles";
 
@@ -143,9 +144,10 @@ export class HpWasherControls extends LitElement {
     }
     const zone = this.hass.config.time_zone;
     const now = new Date();
-    const stopped = washer.machine === "stop" || washer.machine === "";
-    const running = washer.machine === "run";
-    const paused = washer.machine === "pause";
+    const phase = washerPhase(washer);
+    const stopped = phase === "stopped";
+    const running = phase === "running";
+    const paused = phase === "paused";
     const locked = !washer.remote || this._busy;
     const delay = this._finish ? delayMinutes(this._finish, now) : null;
     const problem = delay === null ? null : delayProblem(delay, washer);
@@ -262,7 +264,7 @@ export class HpWasherControls extends LitElement {
       }
       .grid {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
         gap: 8px;
       }
       .field {

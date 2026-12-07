@@ -11,6 +11,7 @@ import {
   readWasher,
   startCommands,
   type WasherStatus,
+  washerPhase,
 } from "../src/lib/washer";
 import { fakeHass } from "./fixtures";
 
@@ -143,5 +144,16 @@ describe("helpers", () => {
     expect(isSamsungWasher(hass, "washer")).toBe(true);
     expect(isSamsungWasher(hass, "oven")).toBe(false);
     expect(isSamsungWasher(hass, "missing")).toBe(false);
+  });
+});
+
+describe("washerPhase", () => {
+  it("treats a finished job as stopped even while the machine says run", () => {
+    const phase = (machineState: string, washerJobState: string) =>
+      washerPhase(readWasher({ washerOperatingState: { machineState, washerJobState } }));
+    expect(phase("run", "finish")).toBe("stopped");
+    expect(phase("run", "spin")).toBe("running");
+    expect(phase("pause", "wash")).toBe("paused");
+    expect(phase("stop", "none")).toBe("stopped");
   });
 });

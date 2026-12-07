@@ -21,7 +21,7 @@ Home Assistant sidebar.
   chart, heater controls (on/off and target temperature) and every room's
   comfort
 - **Appliances**: ovens, dishwashers and washing machines with their
-  programme, progress, finish time and warnings (salt, rinse aid); daily energy
+  programme, a progress ring, finish time and warnings (salt, rinse aid); daily energy
   use for the last week from Home Assistant's statistics; printer ink and smart
   plugs. Samsung washers (SmartThings) get full controls: cycle, temperature,
   spin, rinses, detergent, Bubble Soak, a "finish by" Delay End, and
@@ -43,8 +43,9 @@ Home Assistant sidebar.
   **Configure → Media requests**; without them it uses each library's most
   common profile. A "Recently added" strip shows the last day's grabs and
   imports, so even a download that finishes in seconds shows up
-- **Calendar**: the next 14 days from the calendars you choose, such as iCloud
-  through the CalDAV integration
+- **Calendar**: a month view of the calendars you choose, such as iCloud
+  through the CalDAV integration. Switch months with the arrows or a swipe, tap
+  a day to see its events, and add events to any calendar that accepts them
 - **Weather**
   - a large animated radar with play/pause and a time slider
   - rain expected over the next 3 hours, 15 minutes at a time
