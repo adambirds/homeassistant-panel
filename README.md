@@ -27,6 +27,11 @@ Home Assistant sidebar.
 - **Security**: the doorbell camera (tap for the live view), its motion
   switch and volume, a 48-hour timeline of rings and motion, sirens (testing
   one needs a second tap) and who's home
+- **Cleaning**: each robot vacuum's status, battery and Wi-Fi, with start,
+  pause, stop, dock and find, suction power, one-tap room cleans and the
+  floor plan. Works with any vacuum integration; room buttons and the floor
+  plan come from [shark2mqtt](https://github.com/CamSoper/shark2mqtt) for
+  Shark robots
 - **Media**: what's playing on Plex, downloads from qBittorrent, Sonarr and
   Radarr, the next two weeks of TV and films with posters, and each library's
   size and free space

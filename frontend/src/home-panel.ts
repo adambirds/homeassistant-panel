@@ -5,6 +5,7 @@ import {
   mdiLightbulbGroupOutline,
   mdiMenu,
   mdiPlayBoxMultipleOutline,
+  mdiRobotVacuum,
   mdiShieldHomeOutline,
   mdiThermostat,
   mdiViewDashboardOutline,
@@ -20,6 +21,7 @@ import type { Forecast, HassEntity, HomeAssistant, Nowcast, PanelConfig, Unsubsc
 import { theme } from "./styles";
 import "./views/appliances";
 import "./views/calendar";
+import "./views/cleaning";
 import "./views/climate";
 import "./views/lighting";
 import "./views/media";
@@ -35,6 +37,7 @@ type Page =
   | "climate"
   | "appliances"
   | "security"
+  | "cleaning"
   | "media"
   | "calendar"
   | "weather"
@@ -53,6 +56,7 @@ const PAGES: PageInfo[] = [
   { id: "climate", label: "Climate", icon: mdiThermostat },
   { id: "appliances", label: "Appliances", icon: mdiWashingMachine },
   { id: "security", label: "Security", icon: mdiShieldHomeOutline },
+  { id: "cleaning", label: "Cleaning", icon: mdiRobotVacuum },
   { id: "media", label: "Media", icon: mdiPlayBoxMultipleOutline },
   { id: "calendar", label: "Calendar", icon: mdiCalendarMonth },
   { id: "weather", label: "Weather", icon: mdiWeatherPartlyRainy },
@@ -301,6 +305,8 @@ export class HomePanel extends LitElement {
         return html`<hp-appliances-view .hass=${hass} .config=${config} .now=${this._now}></hp-appliances-view>`;
       case "security":
         return html`<hp-security-view .hass=${hass} .config=${config} .now=${this._now}></hp-security-view>`;
+      case "cleaning":
+        return html`<hp-cleaning-view .hass=${hass}></hp-cleaning-view>`;
       case "media":
         return html`<hp-media-view .hass=${hass} .config=${config} .now=${this._now}></hp-media-view>`;
       case "calendar":
