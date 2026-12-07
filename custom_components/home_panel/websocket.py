@@ -12,6 +12,7 @@ from .const import CONF_MEDIA_SERVERS, DOMAIN, ENTITY_OPTIONS, LIST_OPTIONS
 from .grafana_api import GrafanaSourceError
 from .media_api import MediaServer
 from .media_discovery import discovered_servers
+from .smartthings_bridge import BridgeError, appliance_status, send_command
 from .weather_api import WeatherSourceError
 
 if TYPE_CHECKING:
@@ -29,6 +30,8 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_nowcast)
     websocket_api.async_register_command(hass, ws_media)
     websocket_api.async_register_command(hass, ws_servers)
+    websocket_api.async_register_command(hass, ws_appliance_status)
+    websocket_api.async_register_command(hass, ws_appliance_command)
 
 
 def _entry(hass: HomeAssistant) -> HomePanelConfigEntry | None:
@@ -165,3 +168,54 @@ async def ws_servers(
             "grafana_error": grafana_error,
         },
     )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "home_panel/appliance/status",
+        vol.Required("device_id"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_appliance_status(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send a SmartThings appliance's full, fresh status."""
+    try:
+        status = await appliance_status(hass, msg["device_id"])
+    except BridgeError as err:
+        connection.send_error(msg["id"], ERR_SOURCE, str(err))
+        return
+    connection.send_result(msg["id"], {"status": status})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "home_panel/appliance/command",
+        vol.Required("device_id"): str,
+        vol.Required("capability"): str,
+        vol.Required("command"): str,
+        vol.Optional("arguments", default=[]): [vol.Any(str, int)],
+    }
+)
+@websocket_api.async_response
+async def ws_appliance_command(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send one allowlisted command to a SmartThings appliance."""
+    try:
+        await send_command(
+            hass,
+            msg["device_id"],
+            msg["capability"],
+            msg["command"],
+            list(msg["arguments"]),
+        )
+    except BridgeError as err:
+        connection.send_error(msg["id"], ERR_SOURCE, str(err))
+        return
+    connection.send_result(msg["id"], {})

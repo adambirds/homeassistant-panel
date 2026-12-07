@@ -9,6 +9,8 @@ import { icon } from "../lib/icons";
 import type { HassEntity, HomeAssistant, PanelConfig } from "../lib/types";
 import { theme, views } from "../styles";
 import { define } from "../lib/define";
+import { isSamsungWasher } from "../lib/washer";
+import "../components/washer-controls";
 
 const ENERGY_DAYS = 7;
 const ENERGY_REFRESH_MS = 30 * 60_000;
@@ -145,6 +147,9 @@ export class HpAppliancesView extends LitElement {
         ? html`<div class="facts">
             ${facts.map(([label, value]) => html`<div class="tile"><p class="label">${label}</p><p class="stat">${value}</p></div>`)}
           </div>`
+        : nothing}
+      ${isSamsungWasher(this.hass, appliance.deviceId)
+        ? html`<hp-washer-controls .hass=${this.hass} .deviceId=${appliance.deviceId}></hp-washer-controls>`
         : nothing}
       <div class="row actions">
         ${appliance.power

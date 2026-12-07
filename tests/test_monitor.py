@@ -42,11 +42,11 @@ def check(
     ("kind", "target"),
     [
         ("http", "https://example.com/healthz"),
-        ("http", "http://192.168.0.10:32400"),
+        ("http", "http://10.20.30.40:32400"),
         ("tcp", "server.example.com:22"),
         ("tcp", "[2001:db8::1]:443"),
         ("ping", "server.example.com"),
-        ("ping", "192.168.0.1"),
+        ("ping", "10.20.30.1"),
         ("ping", "2001:db8::1"),
     ],
 )

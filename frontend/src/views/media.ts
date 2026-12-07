@@ -111,7 +111,7 @@ export class HpMediaView extends LitElement {
         <span class="spacer"></span>
         ${servers.map(
           (server) => html`<span class="chip ${Number(server.state) > 0 ? "warm" : ""}">
-            ${friendlyName(server).replace(/\.adbtechltd\.co\.uk|\.[a-z0-9-]+\.[a-z]{2,}$/i, "")} · ${isAvailable(server) ? `${server.state} watching` : "offline"}
+            ${friendlyName(server).replace(/(\.[a-z0-9-]+)+$/i, "")} · ${isAvailable(server) ? `${server.state} watching` : "offline"}
           </span>`,
         )}
       </div>

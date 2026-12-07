@@ -23,7 +23,10 @@ Home Assistant sidebar.
 - **Appliances**: ovens, dishwashers and washing machines with their
   programme, progress, finish time and warnings (salt, rinse aid); daily energy
   use for the last week from Home Assistant's statistics; printer ink and smart
-  plugs
+  plugs. Samsung washers (SmartThings) get full controls: cycle, temperature,
+  spin, rinses, detergent, Bubble Soak, a "finish by" Delay End, and
+  start/pause/stop. These go through the SmartThings integration's own
+  connection, and the washer only accepts them while Smart Control is on
 - **Security**: the doorbell camera (tap for the live view), its motion
   switch and volume, a 48-hour timeline of rings and motion, sirens (testing
   one needs a second tap) and who's home

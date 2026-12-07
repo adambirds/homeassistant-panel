@@ -15,7 +15,7 @@ from custom_components.home_panel.media_discovery import discovered_servers, is_
 @pytest.mark.parametrize(
     ("url", "local"),
     [
-        ("http://192.168.0.10:8989", True),
+        ("http://10.20.30.40:8989", True),
         ("http://nas.local:7878", True),
         ("https://seedbox.example.com/sonarr", False),
         ("https://8.8.8.8", False),
@@ -70,7 +70,7 @@ async def test_discovers_loaded_entries(
         hass,
         "radarr",
         "Radarr",
-        {"url": "http://192.168.0.10:7878", "api_key": "k2", "verify_ssl": False},
+        {"url": "http://10.20.30.40:7878", "api_key": "k2", "verify_ssl": False},
     )
     add(
         entries,
