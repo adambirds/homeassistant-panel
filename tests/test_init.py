@@ -286,3 +286,46 @@ async def test_ws_servers_without_grafana(
         "grafana": None,
         "grafana_error": None,
     }
+
+
+async def test_ws_media_add_uses_the_title_id_not_the_message_id(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    url = "https://radarr.example.com"
+    options = {
+        **OPTIONS,
+        CONF_MEDIA_SERVERS: [
+            {
+                "id": "r1",
+                "name": "Seedbox",
+                "kind": "radarr",
+                "url": url,
+                "role": "active",
+                "api_key": "key",
+            }
+        ],
+    }
+    config_entry = MockConfigEntry(domain=DOMAIN, options=options)
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    film = {"id": 9, "title": "Film", "tmdbId": 1137888}
+    aioclient_mock.get(f"{url}/api/v3/movie/lookup/tmdb", json=film)
+    aioclient_mock.get(f"{url}/api/v3/movie/9", json=film)
+    aioclient_mock.get(f"{url}/api/v3/movie", json=[])
+    aioclient_mock.get(f"{url}/api/v3/qualityprofile", json=[{"id": 1}])
+    aioclient_mock.get(f"{url}/api/v3/rootfolder", json=[{"path": "/films"}])
+    aioclient_mock.post(f"{url}/api/v3/movie", json=film)
+    client = await hass_ws_client(hass)
+
+    await client.send_json_auto_id(
+        {"type": "home_panel/media/add", "media": "movie", "title_id": 1137888}
+    )
+    msg = await client.receive_json()
+
+    assert msg["success"], msg
+    assert msg["result"] == {"id": 1137888, "title": "Film"}
+    lookup = next(c for c in aioclient_mock.mock_calls if "lookup" in str(c[1]))
+    assert lookup[1].query["tmdbId"] == "1137888"

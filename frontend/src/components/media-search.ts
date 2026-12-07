@@ -76,7 +76,7 @@ export class HpMediaSearch extends LitElement {
   private async _add(result: SearchResult): Promise<void> {
     this._adds = { ...this._adds, [result.id]: "adding" };
     try {
-      await this.hass.callWS({ type: "home_panel/media/add", media: this._kind, id: result.id });
+      await this.hass.callWS({ type: "home_panel/media/add", media: this._kind, title_id: result.id });
       this._adds = { ...this._adds, [result.id]: "added" };
     } catch (err) {
       this._adds = { ...this._adds, [result.id]: message(err) || "Couldn't add it" };

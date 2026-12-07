@@ -261,7 +261,8 @@ async def ws_media_search(
     {
         vol.Required("type"): "home_panel/media/add",
         vol.Required("media"): vol.In(["movie", "series"]),
-        vol.Required("id"): vol.All(int, vol.Range(min=1)),
+        # Not "id": every websocket message's own "id" is its sequence number.
+        vol.Required("title_id"): vol.All(int, vol.Range(min=1)),
     }
 )
 @websocket_api.async_response
@@ -279,7 +280,7 @@ async def ws_media_add(
     media.sync(media_servers(hass, dict(entry.options)))
     try:
         prefs = RequestPrefs.from_dict(entry.options.get(CONF_MEDIA_REQUESTS))
-        added = await media.add(msg["media"], msg["id"], prefs)
+        added = await media.add(msg["media"], msg["title_id"], prefs)
     except MediaSourceError as err:
         connection.send_error(msg["id"], ERR_SOURCE, str(err))
         return
