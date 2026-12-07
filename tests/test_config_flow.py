@@ -13,10 +13,16 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.home_panel.const import (
     CONF_CAMERA_ENTITY,
+    CONF_CHECKS,
+    CONF_GRAFANA,
     CONF_HEATER_ENTITIES,
     CONF_MEDIA_SERVERS,
     CONF_WEATHER_ENTITY,
     DOMAIN,
+)
+from custom_components.home_panel.grafana_api import (
+    GrafanaAuthError,
+    GrafanaSourceError,
 )
 from custom_components.home_panel.media_api import MediaAuthError, MediaSourceError
 
@@ -28,6 +34,20 @@ SERVER = {
     "role": "active",
     "api_key": "key",
     "verify_ssl": True,
+}
+
+CHECK = {
+    "id": "c1",
+    "name": "TechWiki",
+    "kind": "http",
+    "target": "https://www.example.com",
+    "group": "ws03",
+    "verify_ssl": True,
+}
+GRAFANA = {
+    "url": "https://stack.grafana.net",
+    "token": "glsa_secret",
+    "datasource": "grafanacloud-prom",
 }
 
 
@@ -105,7 +125,7 @@ async def test_options_menu_offers_remove_only_with_servers(
     entry = MockConfigEntry(domain=DOMAIN, options={})
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert result["menu_options"] == ["entities", "add_server"]
+    assert result["menu_options"] == ["entities", "add_server", "add_check", "grafana"]
 
     other = MockConfigEntry(domain=DOMAIN, options={CONF_MEDIA_SERVERS: [SERVER]})
     other.add_to_hass(hass)
@@ -113,10 +133,16 @@ async def test_options_menu_offers_remove_only_with_servers(
     assert "remove_server" in result["menu_options"]
 
 
-async def test_entities_step_keeps_media_servers(hass: HomeAssistant) -> None:
+async def test_entities_step_keeps_other_settings(hass: HomeAssistant) -> None:
     entry = MockConfigEntry(
         domain=DOMAIN,
-        options={CONF_WEATHER_ENTITY: "weather.a", CONF_MEDIA_SERVERS: [SERVER]},
+        options={
+            CONF_WEATHER_ENTITY: "weather.a",
+            CONF_CAMERA_ENTITY: "camera.old",
+            CONF_MEDIA_SERVERS: [SERVER],
+            CONF_CHECKS: [CHECK],
+            CONF_GRAFANA: GRAFANA,
+        },
     )
     entry.add_to_hass(hass)
 
@@ -129,10 +155,13 @@ async def test_entities_step_keeps_media_servers(hass: HomeAssistant) -> None:
     )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    # The camera was cleared, so it's gone; servers, checks and Grafana stay.
     assert entry.options == {
         CONF_WEATHER_ENTITY: "weather.b",
         CONF_HEATER_ENTITIES: ["switch.fan_heater"],
         CONF_MEDIA_SERVERS: [SERVER],
+        CONF_CHECKS: [CHECK],
+        CONF_GRAFANA: GRAFANA,
     }
 
 
@@ -201,3 +230,102 @@ async def test_remove_server(hass: HomeAssistant) -> None:
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_MEDIA_SERVERS] == [keep]
+
+
+async def test_add_check_validates_target(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, options={CONF_WEATHER_ENTITY: "weather.a"})
+    entry.add_to_hass(hass)
+    result = await open_menu_step(hass, entry, "add_check")
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"name": "SSH", "kind": "tcp", "target": "server.example.com"},
+    )
+    assert result["errors"] == {"target": "invalid_tcp_target"}
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"name": "SSH", "kind": "tcp", "target": "server.example.com:22"},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    [stored] = entry.options[CONF_CHECKS]
+    assert stored["target"] == "server.example.com:22"
+    assert stored["id"]
+    assert entry.options[CONF_WEATHER_ENTITY] == "weather.a"
+
+
+async def test_remove_check(hass: HomeAssistant) -> None:
+    keep = {**CHECK, "id": "keep"}
+    entry = MockConfigEntry(domain=DOMAIN, options={CONF_CHECKS: [CHECK, keep]})
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert "remove_check" in result["menu_options"]
+    result = await open_menu_step(hass, entry, "remove_check")
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"checks": ["c1"]}
+    )
+
+    assert entry.options[CONF_CHECKS] == [keep]
+
+
+GRAFANA_CHECK = "custom_components.home_panel.config_flow.GrafanaSource.check"
+
+
+async def test_grafana_step_checks_token(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, options={})
+    entry.add_to_hass(hass)
+    result = await open_menu_step(hass, entry, "grafana")
+    form = {"url": "https://stack.grafana.net/", "token": "glsa_secret"}
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"url": "https://stack.grafana.net"}
+    )
+    assert result["errors"] == {"token": "token_required"}
+
+    with patch(GRAFANA_CHECK, side_effect=GrafanaAuthError("no")):
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], form
+        )
+    assert result["errors"] == {"base": "invalid_auth"}
+
+    with patch(GRAFANA_CHECK, side_effect=GrafanaSourceError("down")):
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], form
+        )
+    assert result["errors"] == {"base": "cannot_connect"}
+
+    with patch(GRAFANA_CHECK, return_value=None):
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], form
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_GRAFANA] == GRAFANA
+
+
+async def test_grafana_step_keeps_token_and_can_disconnect(
+    hass: HomeAssistant,
+) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, options={CONF_GRAFANA: GRAFANA})
+    entry.add_to_hass(hass)
+    result = await open_menu_step(hass, entry, "grafana")
+    # The saved token is never sent back to the form.
+    assert result["data_schema"] is not None
+    assert "glsa_secret" not in str(result["data_schema"].schema)
+
+    with patch(GRAFANA_CHECK, return_value=None):
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            {"url": "https://other.grafana.net", "datasource": "prom"},
+        )
+    assert entry.options[CONF_GRAFANA] == {
+        "url": "https://other.grafana.net",
+        "token": "glsa_secret",
+        "datasource": "prom",
+    }
+
+    result = await open_menu_step(hass, entry, "grafana")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"url": "", "datasource": "prom"}
+    )
+    assert CONF_GRAFANA not in entry.options

@@ -3,19 +3,27 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
+from aiohttp import ClientSession
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 
 from .const import (
+    CHECK_SECONDS,
+    CONF_CHECKS,
+    CONF_GRAFANA,
     DOMAIN,
     FRONTEND_FILE,
+    GRAFANA_CACHE_SECONDS,
     MEDIA_LIVE_SECONDS,
     MEDIA_SLOW_SECONDS,
     NOWCAST_CACHE_SECONDS,
@@ -26,7 +34,9 @@ from .const import (
     STATIC_URL,
     WEBCOMPONENT_NAME,
 )
+from .grafana_api import GrafanaSettings, GrafanaSource
 from .media_api import MediaSources
+from .monitor import Check, Monitor
 from .weather_api import WeatherSources
 from .websocket import async_register_commands
 
@@ -39,6 +49,8 @@ class PanelData:
 
     weather: WeatherSources
     media: MediaSources
+    monitor: Monitor
+    grafana: GrafanaSource | None
 
 
 type HomePanelConfigEntry = ConfigEntry[PanelData]
@@ -75,7 +87,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: HomePanelConfigEntry) ->
         media=MediaSources(
             session, live_ttl=MEDIA_LIVE_SECONDS, slow_ttl=MEDIA_SLOW_SECONDS
         ),
+        monitor=Monitor(session),
+        grafana=_grafana(session, entry.options.get(CONF_GRAFANA)),
     )
+    monitor = entry.runtime_data.monitor
+    monitor.sync(Check.from_dict(c) for c in entry.options.get(CONF_CHECKS) or [])
+    if entry.options.get(CONF_CHECKS):
+
+        async def _run_checks(_: Any = None) -> None:
+            await monitor.run()
+
+        entry.async_on_unload(
+            async_track_time_interval(
+                hass,
+                _run_checks,
+                timedelta(seconds=CHECK_SECONDS),
+                name="Home Panel checks",
+                cancel_on_shutdown=True,
+            )
+        )
+        entry.async_create_background_task(hass, _run_checks(), "home_panel_checks")
     version = await hass.async_add_executor_job(_bundle_version)
     await panel_custom.async_register_panel(
         hass,
@@ -89,6 +120,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: HomePanelConfigEntry) ->
     )
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
+
+
+def _grafana(session: ClientSession, options: object) -> GrafanaSource | None:
+    settings = GrafanaSettings.from_dict(options) if isinstance(options, dict) else None
+    if settings is None:
+        return None
+    return GrafanaSource(session, settings, ttl=GRAFANA_CACHE_SECONDS)
 
 
 async def _async_options_updated(

@@ -20,6 +20,8 @@ CONF_CONTROL_ENTITIES: Final = "control_entities"
 CONF_STATUS_ENTITIES: Final = "status_entities"
 CONF_CALENDAR_ENTITIES: Final = "calendar_entities"
 CONF_MEDIA_SERVERS: Final = "media_servers"
+CONF_CHECKS: Final = "checks"
+CONF_GRAFANA: Final = "grafana"
 
 ENTITY_OPTIONS: Final = (
     CONF_WEATHER_ENTITY,
@@ -39,3 +41,5 @@ RADAR_CACHE_SECONDS: Final = 300
 NOWCAST_CACHE_SECONDS: Final = 600
 MEDIA_LIVE_SECONDS: Final = 30
 MEDIA_SLOW_SECONDS: Final = 900
+CHECK_SECONDS: Final = 60
+GRAFANA_CACHE_SECONDS: Final = 120

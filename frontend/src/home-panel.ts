@@ -6,6 +6,7 @@ import {
   mdiMenu,
   mdiPlayBoxMultipleOutline,
   mdiRobotVacuum,
+  mdiServerNetwork,
   mdiShieldHomeOutline,
   mdiThermostat,
   mdiViewDashboardOutline,
@@ -27,6 +28,7 @@ import "./views/lighting";
 import "./views/media";
 import "./views/overview";
 import "./views/security";
+import "./views/servers";
 import "./views/system";
 import "./views/weather";
 import { define } from "./lib/define";
@@ -41,6 +43,7 @@ type Page =
   | "media"
   | "calendar"
   | "weather"
+  | "servers"
   | "system";
 
 interface PageInfo {
@@ -60,6 +63,7 @@ const PAGES: PageInfo[] = [
   { id: "media", label: "Media", icon: mdiPlayBoxMultipleOutline },
   { id: "calendar", label: "Calendar", icon: mdiCalendarMonth },
   { id: "weather", label: "Weather", icon: mdiWeatherPartlyRainy },
+  { id: "servers", label: "Servers", icon: mdiServerNetwork, admin: true },
   { id: "system", label: "System", icon: mdiCogOutline, admin: true },
 ];
 const PAGE_KEY = "home-panel:page";
@@ -311,6 +315,8 @@ export class HomePanel extends LitElement {
         return html`<hp-media-view .hass=${hass} .config=${config} .now=${this._now}></hp-media-view>`;
       case "calendar":
         return html`<hp-calendar-view .hass=${hass} .config=${config} .now=${this._now}></hp-calendar-view>`;
+      case "servers":
+        return html`<hp-servers-view .hass=${hass} .now=${this._now}></hp-servers-view>`;
       case "system":
         return html`<hp-system-view .hass=${hass} .now=${this._now}></hp-system-view>`;
       case "weather":

@@ -41,6 +41,10 @@ Home Assistant sidebar.
   - a large animated radar with play/pause and a time slider
   - rain expected over the next 3 hours, 15 minutes at a time
   - the next 24 hours and the next 7 days
+- **Servers** (admins only): your own ping, TCP and HTTP checks with
+  response times and 24-hour uptime, plus, from Grafana, each server's CPU,
+  memory, disk, containers and apps, firing alerts, open dependency security
+  fixes and upgrades, and Entra credentials by days left
 - **System** (admins only): pending updates, backups, devices that are
   offline, battery levels and the internet connection
 
@@ -62,6 +66,8 @@ temperature and humidity when its area has those sensors set (Settings → Areas
 | Base map | Esri World Dark Gray Canvas, © Esri, HERE, Garmin, OpenStreetMap contributors | No |
 | TV and films | Your Sonarr and Radarr servers | Their API keys |
 | Downloads | Your qBittorrent server | Its Web UI login |
+| Server checks | Ping, TCP and HTTP from Home Assistant itself | No |
+| Server metrics | Your Grafana stack's Prometheus datasource | A service account token (Viewer) |
 | Everything else | Your Home Assistant entities | – |
 
 The integration fetches the radar frame list and the rain forecast and caches
@@ -83,6 +89,28 @@ The integration talks to these servers itself and caches the answers (30
 seconds for downloads, 15 minutes for upcoming releases and library sizes).
 API keys and passwords never reach the browser. Posters are loaded from
 TheTVDB and TMDB through the public links Sonarr and Radarr provide.
+
+### Servers page
+
+Only admins see the Servers page, and the integration refuses its data to
+anyone else, so other people in the household can't open it.
+
+**Checks** are added under **Configure → Add a server check**: a ping to a
+hostname or IP, a TCP connection to `host:port`, or an HTTP GET to a URL
+(any status below 400 is up). Each check runs once a minute from Home
+Assistant, sends a single probe with no retries, and at most four run at
+once, so the servers see very little traffic. About a day of results is kept
+in memory for the uptime figure and is lost on restart.
+
+**Grafana** is connected under **Configure → Grafana metrics** with your
+stack's URL and a service account token with the Viewer role. The integration
+runs a handful of PromQL queries through Grafana's datasource proxy when the
+page is open, at most every 2 minutes. Reading doesn't create series, so it
+doesn't count towards Grafana Cloud's active-series limit. It expects
+node exporter and cAdvisor metrics labelled by `host`, `up{job="app"}` with an
+`application` label, and the dependency and Entra credential monitors'
+metrics; sections without data are hidden. The token never reaches the
+browser, and a blank token in the form keeps the saved one.
 
 ## Install
 

@@ -39,7 +39,10 @@
         "menu_options": {
           "entities": "Entities",
           "add_server": "Add a media server",
-          "remove_server": "Remove media servers"
+          "remove_server": "Remove media servers",
+          "add_check": "Add a server check",
+          "remove_check": "Remove server checks",
+          "grafana": "Grafana metrics"
         }
       },
       "entities": {
@@ -95,12 +98,53 @@
         "data": {
           "servers": "Servers to remove"
         }
+      },
+      "add_check": {
+        "title": "Add a server check",
+        "description": "Runs from Home Assistant once a minute and shows on the Servers page, which only admins can see. Each run sends one request, so it adds almost no load.",
+        "data": {
+          "name": "Name",
+          "kind": "Type",
+          "target": "Target",
+          "group": "Group",
+          "verify_ssl": "Verify SSL certificate"
+        },
+        "data_description": {
+          "name": "Shown on the Servers page.",
+          "target": "Ping: a hostname or IP address. TCP: host:port, such as an SSH port. HTTP: a full web address including the http or https scheme; any status below 400 counts as up.",
+          "group": "Optional heading to group checks under, such as a server name.",
+          "verify_ssl": "HTTP only."
+        }
+      },
+      "remove_check": {
+        "title": "Remove server checks",
+        "data": {
+          "checks": "Checks to remove"
+        }
+      },
+      "grafana": {
+        "title": "Grafana metrics",
+        "description": "Reads server, container, alert and bot metrics for the Servers page. Use a service account token with the Viewer role. Reading doesn't add series, so it doesn't count towards Grafana Cloud's metrics limit. Clear the URL to disconnect.",
+        "data": {
+          "url": "Grafana URL",
+          "token": "Service account token",
+          "datasource": "Prometheus datasource UID"
+        },
+        "data_description": {
+          "url": "Your Grafana stack's full web address, including https.",
+          "token": "Leave blank to keep the saved token.",
+          "datasource": "Grafana Cloud's default is grafanacloud-prom."
+        }
       }
     },
     "error": {
       "cannot_connect": "Couldn't reach the server. Check the URL.",
-      "invalid_auth": "The server rejected the API key or login.",
-      "api_key_required": "Sonarr and Radarr need an API key."
+      "invalid_auth": "The server rejected the API key, login or token.",
+      "api_key_required": "Sonarr and Radarr need an API key.",
+      "invalid_ping_target": "Enter a hostname or IP address.",
+      "invalid_tcp_target": "Enter host:port, such as server.example.com:22.",
+      "invalid_http_target": "Enter a full web address including the http or https scheme.",
+      "token_required": "Grafana needs a service account token."
     }
   },
   "selector": {
@@ -115,6 +159,13 @@
       "options": {
         "active": "Active (downloads)",
         "archive": "Archive"
+      }
+    },
+    "check_kind": {
+      "options": {
+        "ping": "Ping",
+        "tcp": "TCP port",
+        "http": "HTTP(S)"
       }
     }
   }

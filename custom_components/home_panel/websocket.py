@@ -9,6 +9,7 @@ from homeassistant.core import HomeAssistant, callback
 import probatio as vol
 
 from .const import CONF_MEDIA_SERVERS, DOMAIN, ENTITY_OPTIONS, LIST_OPTIONS
+from .grafana_api import GrafanaSourceError
 from .media_api import MediaServer
 from .media_discovery import discovered_servers
 from .weather_api import WeatherSourceError
@@ -27,6 +28,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_radar)
     websocket_api.async_register_command(hass, ws_nowcast)
     websocket_api.async_register_command(hass, ws_media)
+    websocket_api.async_register_command(hass, ws_servers)
 
 
 def _entry(hass: HomeAssistant) -> HomePanelConfigEntry | None:
@@ -131,3 +133,35 @@ async def ws_media(
     media.sync(media_servers(hass, dict(entry.options)))
     servers = await media.summary()
     connection.send_result(msg["id"], {"servers": servers})
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "home_panel/servers"})
+@websocket_api.async_response
+async def ws_servers(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send check results and Grafana metrics. Admins only."""
+    entry = _entry(hass)
+    if entry is None:
+        connection.send_error(msg["id"], ERR_NOT_SET_UP, "Home Panel is not set up")
+        return
+    data = entry.runtime_data
+    grafana: dict[str, Any] | None = None
+    grafana_error: str | None = None
+    if data.grafana is not None:
+        try:
+            grafana = await data.grafana.summary()
+        except GrafanaSourceError as err:
+            grafana_error = str(err)
+    connection.send_result(
+        msg["id"],
+        {
+            "checks": data.monitor.summary(),
+            "grafana_configured": data.grafana is not None,
+            "grafana": grafana,
+            "grafana_error": grafana_error,
+        },
+    )

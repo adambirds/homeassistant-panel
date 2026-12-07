@@ -30,8 +30,10 @@ import probatio as vol
 from .const import (
     CONF_CALENDAR_ENTITIES,
     CONF_CAMERA_ENTITY,
+    CONF_CHECKS,
     CONF_CONTROL_ENTITIES,
     CONF_DOORBELL_ENTITY,
+    CONF_GRAFANA,
     CONF_HEATER_ENTITIES,
     CONF_MEDIA_SERVERS,
     CONF_MOTION_ENTITY,
@@ -39,7 +41,16 @@ from .const import (
     CONF_STATUS_ENTITIES,
     CONF_WEATHER_ENTITY,
     DOMAIN,
+    ENTITY_OPTIONS,
+    LIST_OPTIONS,
     SIDEBAR_TITLE,
+)
+from .grafana_api import (
+    DEFAULT_DATASOURCE,
+    GrafanaAuthError,
+    GrafanaSettings,
+    GrafanaSource,
+    GrafanaSourceError,
 )
 from .media_api import (
     KINDS,
@@ -49,8 +60,10 @@ from .media_api import (
     MediaServer,
     MediaSourceError,
 )
+from .monitor import CHECK_KINDS, Check
 
 CONF_SERVERS_TO_REMOVE = "servers"
+CONF_CHECKS_TO_REMOVE = "checks"
 
 
 def _selector(
@@ -134,6 +147,34 @@ def server_schema() -> vol.Schema:
     )
 
 
+def check_schema() -> vol.Schema:
+    """The form for adding a ping, TCP or HTTP check."""
+    return vol.Schema(
+        {
+            vol.Required("name"): _text(),
+            vol.Required("kind", default="http"): _choice(CHECK_KINDS, "check_kind"),
+            vol.Required("target"): _text(),
+            vol.Optional("group"): _text(),
+            vol.Required("verify_ssl", default=True): BooleanSelector(),
+        }
+    )
+
+
+def grafana_schema(current: dict[str, Any]) -> vol.Schema:
+    """The form for the Grafana connection. The token is never pre-filled."""
+    return vol.Schema(
+        {
+            vol.Optional(
+                "url", description={"suggested_value": current.get("url")}
+            ): _text(TextSelectorType.URL),
+            vol.Optional("token"): _text(TextSelectorType.PASSWORD),
+            vol.Required(
+                "datasource", default=current.get("datasource") or DEFAULT_DATASOURCE
+            ): _text(),
+        }
+    )
+
+
 def suggested_defaults(hass: HomeAssistant) -> dict[str, Any]:
     """Pick sensible first values from what the instance already has."""
     weather = sorted(hass.states.async_entity_ids("weather"))
@@ -184,8 +225,20 @@ class HomePanelOptionsFlow(OptionsFlow):
     def _servers(self) -> list[dict[str, Any]]:
         return list(self.config_entry.options.get(CONF_MEDIA_SERVERS) or [])
 
+    def _checks(self) -> list[dict[str, Any]]:
+        return list(self.config_entry.options.get(CONF_CHECKS) or [])
+
     def _save(self, options: dict[str, Any]) -> ConfigFlowResult:
         return self.async_create_entry(data=options)
+
+    def _with(self, key: str, value: Any) -> ConfigFlowResult:
+        """Save the current options with one key replaced."""
+        options = dict(self.config_entry.options)
+        if value is None:
+            options.pop(key, None)
+        else:
+            options[key] = value
+        return self._save(options)
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -194,6 +247,10 @@ class HomePanelOptionsFlow(OptionsFlow):
         menu = ["entities", "add_server"]
         if self._servers():
             menu.append("remove_server")
+        menu.append("add_check")
+        if self._checks():
+            menu.append("remove_check")
+        menu.append("grafana")
         return self.async_show_menu(step_id="init", menu_options=menu)
 
     async def async_step_entities(
@@ -201,7 +258,14 @@ class HomePanelOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         """Choose the entities the panel shows."""
         if user_input is not None:
-            return self._save({**user_input, CONF_MEDIA_SERVERS: self._servers()})
+            # Cleared fields are missing from user_input, so drop the old
+            # entity choices first and keep everything else (servers, checks).
+            kept = {
+                key: value
+                for key, value in self.config_entry.options.items()
+                if key not in (*ENTITY_OPTIONS, *LIST_OPTIONS)
+            }
+            return self._save({**kept, **user_input})
         return self.async_show_form(
             step_id="entities",
             data_schema=options_schema(dict(self.config_entry.options)),
@@ -262,4 +326,88 @@ class HomePanelOptionsFlow(OptionsFlow):
                     )
                 }
             ),
+        )
+
+    async def async_step_add_check(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Add a ping, TCP or HTTP check."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            stored = {"id": uuid4().hex, **user_input}
+            try:
+                Check.from_dict(stored)
+            except ValueError:
+                errors["target"] = f"invalid_{user_input['kind']}_target"
+            else:
+                return self._with(CONF_CHECKS, [*self._checks(), stored])
+        return self.async_show_form(
+            step_id="add_check",
+            data_schema=self.add_suggested_values_to_schema(
+                check_schema(), user_input or {}
+            ),
+            errors=errors,
+        )
+
+    async def async_step_remove_check(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Remove checks."""
+        checks = self._checks()
+        if user_input is not None:
+            remove = set(user_input[CONF_CHECKS_TO_REMOVE])
+            return self._with(CONF_CHECKS, [c for c in checks if c["id"] not in remove])
+        choices = [
+            SelectOptionDict(value=str(c["id"]), label=f"{c['name']} ({c['target']})")
+            for c in checks
+        ]
+        return self.async_show_form(
+            step_id="remove_check",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_CHECKS_TO_REMOVE): SelectSelector(
+                        SelectSelectorConfig(options=choices, multiple=True)
+                    )
+                }
+            ),
+        )
+
+    async def async_step_grafana(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Connect Grafana, change it, or clear the URL to disconnect it."""
+        current: dict[str, Any] = dict(
+            self.config_entry.options.get(CONF_GRAFANA) or {}
+        )
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            url = str(user_input.get("url") or "").strip().rstrip("/")
+            if not url:
+                return self._with(CONF_GRAFANA, None)
+            stored = {
+                "url": url,
+                # A blank token keeps the saved one.
+                "token": user_input.get("token") or current.get("token") or "",
+                "datasource": str(user_input.get("datasource") or "").strip()
+                or DEFAULT_DATASOURCE,
+            }
+            settings = GrafanaSettings.from_dict(stored)
+            if settings is None:
+                errors["token"] = "token_required"
+            else:
+                source = GrafanaSource(
+                    async_get_clientsession(self.hass), settings, ttl=0
+                )
+                try:
+                    await source.check()
+                except GrafanaAuthError:
+                    errors["base"] = "invalid_auth"
+                except GrafanaSourceError:
+                    errors["base"] = "cannot_connect"
+            if not errors:
+                return self._with(CONF_GRAFANA, stored)
+        return self.async_show_form(
+            step_id="grafana",
+            data_schema=grafana_schema(current),
+            errors=errors,
         )

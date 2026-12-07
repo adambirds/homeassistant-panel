@@ -15,6 +15,8 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
 from custom_components.home_panel.const import (
+    CONF_CHECKS,
+    CONF_GRAFANA,
     CONF_HEATER_ENTITIES,
     CONF_MEDIA_SERVERS,
     CONF_WEATHER_ENTITY,
@@ -164,3 +166,106 @@ async def test_ws_commands_need_a_loaded_entry(
         await client.send_json_auto_id({"type": command})
         msg = await client.receive_json()
         assert msg["error"]["code"] == "not_set_up"
+
+
+SITE_URL = "https://www.example.com"
+GRAFANA_URL = "https://stack.grafana.net"
+GRAFANA_QUERY = (
+    f"{GRAFANA_URL}/api/datasources/proxy/uid/grafanacloud-prom/api/v1/query"
+)
+SERVER_OPTIONS = {
+    CONF_WEATHER_ENTITY: "weather.home",
+    CONF_CHECKS: [
+        {
+            "id": "c1",
+            "name": "Site",
+            "kind": "http",
+            "target": SITE_URL,
+            "group": "ws03",
+        }
+    ],
+    CONF_GRAFANA: {"url": GRAFANA_URL, "token": "glsa_secret"},
+}
+
+
+@pytest.fixture
+async def server_entry(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> MockConfigEntry:
+    """An entry with one HTTP check and Grafana connected."""
+    aioclient_mock.get(SITE_URL, status=200)
+    aioclient_mock.get(
+        GRAFANA_QUERY,
+        json={"status": "success", "data": {"resultType": "vector", "result": []}},
+    )
+    config_entry = MockConfigEntry(domain=DOMAIN, options=SERVER_OPTIONS)
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    return config_entry
+
+
+async def test_ws_servers_for_admins(
+    hass: HomeAssistant,
+    server_entry: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "home_panel/servers"})
+    msg = await client.receive_json()
+
+    assert msg["success"]
+    [check] = msg["result"]["checks"]
+    # The first run starts with the entry.
+    assert check["status"] == "up"
+    assert check["detail"] == "HTTP 200"
+    assert msg["result"]["grafana_configured"] is True
+    assert msg["result"]["grafana"]["hosts"] == []
+    assert msg["result"]["grafana_error"] is None
+    assert "glsa_secret" not in str(msg)
+
+
+async def test_ws_servers_refuses_non_admins(
+    hass: HomeAssistant,
+    server_entry: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    hass_read_only_access_token: str,
+) -> None:
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    await client.send_json_auto_id({"type": "home_panel/servers"})
+    msg = await client.receive_json()
+
+    assert not msg["success"]
+    assert msg["error"]["code"] == "unauthorized"
+
+
+async def test_ws_config_hides_checks_and_token(
+    hass: HomeAssistant,
+    server_entry: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    hass_read_only_access_token: str,
+) -> None:
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    await client.send_json_auto_id({"type": "home_panel/config"})
+    msg = await client.receive_json()
+
+    assert msg["success"]
+    assert "glsa_secret" not in str(msg)
+    assert SITE_URL not in str(msg)
+
+
+async def test_ws_servers_without_grafana(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "home_panel/servers"})
+    msg = await client.receive_json()
+
+    assert msg["result"] == {
+        "checks": [],
+        "grafana_configured": False,
+        "grafana": None,
+        "grafana_error": None,
+    }

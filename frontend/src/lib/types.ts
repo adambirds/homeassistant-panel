@@ -172,3 +172,84 @@ export interface Forecast {
   precipitation_probability?: number;
   wind_speed?: number;
 }
+
+export type CheckStatus = "up" | "down" | "pending";
+
+export interface ServerCheck {
+  id: string;
+  name: string;
+  kind: "ping" | "tcp" | "http";
+  target: string;
+  group: string;
+  status: CheckStatus;
+  latency_ms: number | null;
+  detail: string;
+  /** Epoch seconds the check last changed between up and down. */
+  since: number | null;
+  checked: number | null;
+  uptime: number | null;
+  samples: number;
+  /** Recent latencies, oldest first; null where the check failed. */
+  history: (number | null)[];
+}
+
+export interface HostContainer {
+  name: string;
+  memory: number | null;
+  cpu: number | null;
+}
+
+export interface HostSummary {
+  host: string;
+  reporting: boolean;
+  cpu: number | null;
+  cores: number;
+  memory: number | null;
+  memory_total: number | null;
+  disk: number | null;
+  disk_total: number | null;
+  load: number | null;
+  uptime: number | null;
+  containers: HostContainer[];
+  apps: { name: string; up: boolean }[];
+}
+
+export interface FiringAlert {
+  name: string;
+  severity: string;
+  area: string;
+  application: string;
+  host: string;
+}
+
+export type Severity = "critical" | "high" | "medium" | "low" | "unknown";
+
+export interface RepoDependencies {
+  repository: string;
+  branch: string;
+  security: Record<Severity, number>;
+  upgrades: { major: number; minor: number };
+}
+
+export interface EntraCredential {
+  app: string;
+  name: string;
+  kind: string;
+  days_left: number;
+}
+
+export interface GrafanaSummary {
+  hosts: HostSummary[];
+  alerts: FiringAlert[];
+  dependencies: RepoDependencies[];
+  dependencies_checked: number | null;
+  credentials: EntraCredential[];
+  credentials_checked: number | null;
+}
+
+export interface ServersResult {
+  checks: ServerCheck[];
+  grafana_configured: boolean;
+  grafana: GrafanaSummary | null;
+  grafana_error: string | null;
+}
