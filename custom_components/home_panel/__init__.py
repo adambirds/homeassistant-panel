@@ -15,10 +15,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
 from .const import (
     CHECK_SECONDS,
+    CHECKS_SAVE_SECONDS,
+    CHECKS_STORE_KEY,
+    CHECKS_STORE_VERSION,
     CONF_CHECKS,
     CONF_GRAFANA,
     DOMAIN,
@@ -51,6 +55,7 @@ class PanelData:
     media: MediaSources
     monitor: Monitor
     grafana: GrafanaSource | None
+    store: Store[dict[str, Any]]
 
 
 type HomePanelConfigEntry = ConfigEntry[PanelData]
@@ -89,13 +94,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: HomePanelConfigEntry) ->
         ),
         monitor=Monitor(session),
         grafana=_grafana(session, entry.options.get(CONF_GRAFANA)),
+        store=Store(hass, CHECKS_STORE_VERSION, CHECKS_STORE_KEY),
     )
     monitor = entry.runtime_data.monitor
+    store = entry.runtime_data.store
     monitor.sync(Check.from_dict(c) for c in entry.options.get(CONF_CHECKS) or [])
     if entry.options.get(CONF_CHECKS):
+        if saved := await store.async_load():
+            monitor.restore(saved)
 
         async def _run_checks(_: Any = None) -> None:
             await monitor.run()
+            store.async_delay_save(monitor.export, CHECKS_SAVE_SECONDS)
 
         entry.async_on_unload(
             async_track_time_interval(
@@ -137,6 +147,7 @@ async def _async_options_updated(
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: HomePanelConfigEntry) -> bool:
-    """Remove the panel from the sidebar."""
+    """Save check history and remove the panel from the sidebar."""
+    await entry.runtime_data.store.async_save(entry.runtime_data.monitor.export())
     frontend.async_remove_panel(hass, PANEL_URL_PATH, warn_if_unknown=False)
     return True

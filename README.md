@@ -99,8 +99,11 @@ anyone else, so other people in the household can't open it.
 hostname or IP, a TCP connection to `host:port`, or an HTTP GET to a URL
 (any status below 400 is up). Each check runs once a minute from Home
 Assistant, sends a single probe with no retries, and at most four run at
-once, so the servers see very little traffic. About a day of results is kept
-in memory for the uptime figure and is lost on restart.
+once, so the servers see very little traffic. The last day of results, used
+for the uptime figure and sparklines, is saved in Home Assistant's
+`.storage/home_panel.checks` at most every five minutes and when Home
+Assistant stops, so it survives restarts. Renaming or regrouping a check
+keeps its history; changing its type or target starts afresh.
 
 **Grafana** is connected under **Configure → Grafana metrics** with your
 stack's URL and a service account token with the Viewer role. The integration

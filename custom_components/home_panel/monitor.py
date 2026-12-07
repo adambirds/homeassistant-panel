@@ -25,6 +25,7 @@ type Json = dict[str, Any]
 
 CHECK_KINDS: tuple[CheckKind, ...] = ("ping", "tcp", "http")
 HISTORY_LENGTH = 1440
+HISTORY_SECONDS = 24 * 60 * 60
 SPARK_LENGTH = 60
 CONCURRENCY = 4
 TIMEOUT_SECONDS = 10.0
@@ -59,6 +60,11 @@ class Check:
             group=str(data.get("group") or "").strip(),
             verify_ssl=bool(data.get("verify_ssl", True)),
         )
+
+    @property
+    def probe_key(self) -> tuple[str, str, bool]:
+        """What the probe does; renaming or regrouping a check keeps its history."""
+        return (self.kind, self.target, self.verify_ssl)
 
 
 def split_host_port(target: str) -> tuple[str, int]:
@@ -130,6 +136,32 @@ class CheckState:
         self.samples.append(Sample(at, probe.ok, probe.latency_ms))
         self.detail = probe.detail
 
+    def export(self) -> Json:
+        """The state to save, with samples packed into one compact string."""
+        return {
+            "probe": list(self.check.probe_key),
+            "detail": self.detail,
+            "since": self.since,
+            "samples": pack_samples(self.samples),
+        }
+
+    def restore(self, data: Mapping[str, Any], now: float) -> None:
+        """Load saved state, dropping samples older than a day."""
+        if tuple(data.get("probe") or ()) != self.check.probe_key:
+            return
+        samples = [
+            s
+            for s in unpack_samples(str(data.get("samples") or ""))
+            if s.at >= now - HISTORY_SECONDS
+        ]
+        self.samples.extend(samples)
+        if samples:
+            self.detail = str(data.get("detail") or "")
+            since = data.get("since")
+            self.since = (
+                float(since) if isinstance(since, int | float) else samples[0].at
+            )
+
     def summary(self) -> Json:
         """What the Servers page shows for this check."""
         last = self.samples[-1] if self.samples else None
@@ -155,6 +187,32 @@ class CheckState:
             "samples": len(self.samples),
             "history": [s.latency_ms if s.ok else None for s in recent],
         }
+
+
+def pack_samples(samples: Iterable[Sample]) -> str:
+    """ "at,ok,latency;..." with each time after the first stored as a delta."""
+    parts: list[str] = []
+    previous = 0
+    for sample in samples:
+        at = round(sample.at)
+        latency = "" if sample.latency_ms is None else f"{sample.latency_ms:g}"
+        parts.append(f"{at - previous},{int(sample.ok)},{latency}")
+        previous = at
+    return ";".join(parts)
+
+
+def unpack_samples(packed: str) -> list[Sample]:
+    """Reverse pack_samples, stopping at the first malformed entry."""
+    samples: list[Sample] = []
+    at = 0
+    for part in packed.split(";") if packed else []:
+        try:
+            delta, ok, latency = part.split(",")
+            at += int(delta)
+            samples.append(Sample(at, ok == "1", float(latency) if latency else None))
+        except ValueError:
+            break
+    return samples
 
 
 type Pinger = Callable[[str], Awaitable[Probe]]
@@ -262,11 +320,12 @@ class Monitor:
         self._lock = asyncio.Lock()
 
     def sync(self, checks: Iterable[Check]) -> None:
-        """Match the configured checks, keeping history for unchanged ones."""
+        """Match the configured checks, keeping history unless the probe changed."""
         states: dict[str, CheckState] = {}
         for check in checks:
             old = self._states.get(check.id)
-            if old is not None and old.check == check:
+            if old is not None and old.check.probe_key == check.probe_key:
+                old.check = check
                 states[check.id] = old
             else:
                 states[check.id] = CheckState(check)
@@ -299,6 +358,21 @@ class Monitor:
             at = self._clock()
             for state, probe in results:
                 state.record(at, probe)
+
+    def export(self) -> Json:
+        """Every check's state, for saving across restarts."""
+        return {"checks": {cid: state.export() for cid, state in self._states.items()}}
+
+    def restore(self, data: Mapping[str, Any]) -> None:
+        """Load saved state into checks that have none yet."""
+        saved = data.get("checks")
+        if not isinstance(saved, Mapping):
+            return
+        now = self._clock()
+        for cid, state in self._states.items():
+            entry = saved.get(cid)
+            if isinstance(entry, Mapping) and not state.samples:
+                state.restore(entry, now)
 
     def summary(self) -> list[Json]:
         """Every check's state, down ones first."""

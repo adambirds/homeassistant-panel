@@ -17,13 +17,17 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
 
 from custom_components.home_panel.monitor import (
     HISTORY_LENGTH,
+    HISTORY_SECONDS,
     Check,
     CheckState,
     IcmpPinger,
     Monitor,
     Probe,
+    Sample,
+    pack_samples,
     split_host_port,
     tcp_probe,
+    unpack_samples,
 )
 
 
@@ -163,11 +167,63 @@ async def test_sync_keeps_history_only_for_unchanged_checks(
     monitor.sync([check("ping", "a.example.com", id="a"), check("ping", "b", id="b")])
     await monitor.run()
 
-    monitor.sync([check("ping", "a.example.com", id="a"), check("ping", "c", id="b")])
+    monitor.sync(
+        [
+            check("ping", "a.example.com", id="a", name="Renamed", group="New"),
+            check("ping", "c", id="b"),
+        ]
+    )
 
     results = {c["id"]: c for c in monitor.summary()}
     assert results["a"]["samples"] == 1
+    assert results["a"]["name"] == "Renamed"
+    assert results["a"]["group"] == "New"
     assert results["b"]["samples"] == 0
+
+
+def test_samples_pack_and_unpack() -> None:
+    samples = [
+        Sample(1_000.4, True, 16.2),
+        Sample(1_060, False, None),
+        Sample(1_120, False, 230.0),
+    ]
+    packed = pack_samples(samples)
+    assert packed == "1000,1,16.2;60,0,;60,0,230"
+    assert unpack_samples(packed) == [
+        Sample(1_000, True, 16.2),
+        Sample(1_060, False, None),
+        Sample(1_120, False, 230.0),
+    ]
+    assert unpack_samples("") == []
+    assert unpack_samples("1000,1,5;bad") == [Sample(1_000, True, 5.0)]
+
+
+async def test_history_survives_export_and_restore(hass: HomeAssistant) -> None:
+    now = 1_000_000.0
+    clock = MagicMock(return_value=now)
+    pinger = AsyncMock(return_value=Probe(True, 5.0, "Replying"))
+    session = async_get_clientsession(hass)
+    first = Monitor(session, clock=clock, pinger=pinger)
+    first.sync([check("ping", "a.example.com", id="a"), check("ping", "b", id="b")])
+    await first.run()
+    saved = first.export()
+    # Of these, only the first is older than a day.
+    saved["checks"]["a"]["samples"] = (
+        f"{int(now) - HISTORY_SECONDS - 60},1,4;60,1,5;{HISTORY_SECONDS},1,6"
+    )
+
+    second = Monitor(session, clock=clock, pinger=pinger)
+    second.sync([check("ping", "a.example.com", id="a"), check("ping", "c", id="b")])
+    second.restore(saved)
+
+    results = {c["id"]: c for c in second.summary()}
+    assert results["a"]["samples"] == 2
+    assert results["a"]["latency_ms"] == 6.0
+    assert results["a"]["status"] == "up"
+    assert results["a"]["detail"] == "Replying"
+    # A changed target starts afresh.
+    assert results["b"]["samples"] == 0
+    second.restore({"checks": "not a mapping"})
 
 
 async def test_overlapping_runs_are_skipped(hass: HomeAssistant) -> None:

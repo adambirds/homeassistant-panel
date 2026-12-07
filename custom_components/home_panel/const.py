@@ -42,4 +42,9 @@ NOWCAST_CACHE_SECONDS: Final = 600
 MEDIA_LIVE_SECONDS: Final = 30
 MEDIA_SLOW_SECONDS: Final = 900
 CHECK_SECONDS: Final = 60
+# Check history survives restarts in .storage: saved at most every 5 minutes,
+# when the entry unloads and when Home Assistant stops.
+CHECKS_STORE_KEY: Final = f"{DOMAIN}.checks"
+CHECKS_STORE_VERSION: Final = 1
+CHECKS_SAVE_SECONDS: Final = 300
 GRAFANA_CACHE_SECONDS: Final = 120

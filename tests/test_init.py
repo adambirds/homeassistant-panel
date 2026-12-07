@@ -225,6 +225,23 @@ async def test_ws_servers_for_admins(
     assert "glsa_secret" not in str(msg)
 
 
+async def test_check_history_survives_a_reload(
+    hass: HomeAssistant,
+    server_entry: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    assert await hass.config_entries.async_reload(server_entry.entry_id)
+    await hass.async_block_till_done()
+
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "home_panel/servers"})
+    msg = await client.receive_json()
+
+    [check] = msg["result"]["checks"]
+    # One run before the reload, restored, plus the first run after it.
+    assert check["samples"] == 2
+
+
 async def test_ws_servers_refuses_non_admins(
     hass: HomeAssistant,
     server_entry: MockConfigEntry,
