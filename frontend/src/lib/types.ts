@@ -33,6 +33,10 @@ export interface HassEntityEntry {
 export interface HassDevice {
   id: string;
   area_id?: string | null;
+  name?: string | null;
+  name_by_user?: string | null;
+  manufacturer?: string | null;
+  model?: string | null;
 }
 
 export type Unsubscribe = () => Promise<void> | void;
@@ -55,10 +59,11 @@ export interface HomeAssistant {
   floors: Record<string, HassFloor | undefined>;
   entities: Record<string, HassEntityEntry | undefined>;
   devices: Record<string, HassDevice | undefined>;
-  user?: { name: string };
+  user?: { name: string; is_admin?: boolean };
   config: { latitude: number; longitude: number; time_zone: string };
   connection: HassConnection;
   callWS<T>(message: Record<string, unknown>): Promise<T>;
+  callApi<T>(method: "GET" | "POST", path: string, data?: Record<string, unknown>): Promise<T>;
   callService(
     domain: string,
     service: string,
@@ -79,6 +84,61 @@ export interface PanelConfig {
   heater_entities: string[];
   control_entities: string[];
   status_entities: string[];
+  calendar_entities: string[];
+  media_servers: MediaServerInfo[];
+}
+
+export type MediaKind = "sonarr" | "radarr" | "qbittorrent";
+
+export interface MediaServerInfo {
+  id: string;
+  name: string;
+  kind: MediaKind;
+  role: "active" | "archive";
+}
+
+export interface MediaRelease {
+  title: string;
+  subtitle: string;
+  date: string;
+  release: string;
+  has_file: boolean;
+  poster: string | null;
+}
+
+export interface MediaDownload {
+  title: string;
+  detail: string;
+  progress: number;
+  size: number;
+  status: string;
+  eta?: string | null;
+  speed?: number;
+  eta_seconds?: number | null;
+}
+
+export interface MediaLibrary {
+  titles: number;
+  files: number;
+  size: number;
+  storage: { path: string; free: number; total: number }[];
+}
+
+export interface MediaServerSummary extends MediaServerInfo {
+  ok: boolean;
+  error: string | null;
+  upcoming?: MediaRelease[];
+  queue?: MediaDownload[];
+  library?: MediaLibrary;
+  transfer?: { download_speed: number; upload_speed: number };
+}
+
+export interface CalendarEvent {
+  summary: string;
+  start: { dateTime?: string; date?: string };
+  end: { dateTime?: string; date?: string };
+  location?: string | null;
+  description?: string | null;
 }
 
 export interface RadarFrame {

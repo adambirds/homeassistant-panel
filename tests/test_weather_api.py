@@ -11,12 +11,12 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
     AiohttpClientMocker,
 )
 
+from custom_components.home_panel.cache import TTLCache
 from custom_components.home_panel.weather_api import (
     OPEN_METEO_URL,
     RAINVIEWER_MAX_ZOOM,
     RAINVIEWER_URL,
     NowcastStep,
-    TTLCache,
     WeatherSourceError,
     WeatherSources,
     parse_open_meteo,

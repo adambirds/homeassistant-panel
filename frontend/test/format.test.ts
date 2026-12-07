@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { compassPoint, conditionLabel, greeting, relativeTime, temperature } from "../src/lib/format";
+import {
+  bytes,
+  compassPoint,
+  conditionLabel,
+  dayHeading,
+  duration,
+  greeting,
+  relativeTime,
+  temperature,
+  untilTime,
+} from "../src/lib/format";
 
 describe("relativeTime", () => {
   const now = new Date("2026-12-07T12:00:00Z");
@@ -38,5 +48,32 @@ describe("small formatters", () => {
     expect(conditionLabel("partlycloudy")).toBe("Partly cloudy");
     expect(conditionLabel("mystery")).toBe("mystery");
     expect(conditionLabel(undefined)).toBe("");
+  });
+});
+
+describe("size and time formatting", () => {
+  it("formats bytes", () => {
+    expect(bytes(0)).toBe("0 B");
+    expect(bytes(1536)).toBe("1.5 KB");
+    expect(bytes(5 * 1024 ** 4)).toBe("5.0 TB");
+  });
+
+  it("formats durations", () => {
+    expect(duration(30)).toBe("under a minute");
+    expect(duration(3725)).toBe("1 h 2 min");
+    expect(duration(90_000)).toBe("1 d 1 h");
+  });
+
+  it("names nearby days", () => {
+    const now = new Date("2026-12-07T10:00:00Z");
+    expect(dayHeading(new Date("2026-12-07T18:00:00Z"), now, "Europe/London")).toBe("Today");
+    expect(dayHeading(new Date("2026-12-08T09:00:00Z"), now, "Europe/London")).toBe("Tomorrow");
+    expect(dayHeading(new Date("2026-12-10T09:00:00Z"), now, "Europe/London")).toBe("Thu 10 Dec");
+  });
+
+  it("describes time until an event", () => {
+    const now = new Date("2026-12-07T10:00:00Z");
+    expect(untilTime(new Date("2026-12-07T10:25:00Z"), now)).toBe("in 25 min");
+    expect(untilTime(new Date("2026-12-07T11:30:00Z"), now)).toBe("in 1 h 30 min");
   });
 });

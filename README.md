@@ -15,10 +15,34 @@ Home Assistant sidebar.
   - the front door camera, last ring and last motion
   - quick controls: heaters, plugs, lights
   - room cards (tap to switch a room's lights) and what's playing
+- **Lighting**: every light by floor and room, with on/off for a room, a
+  floor or the whole house, brightness sliders and the room's scenes
+- **Climate**: indoor, outside, humidity and heating at a glance, the 24-hour
+  chart, heater controls (on/off and target temperature) and every room's
+  comfort
+- **Appliances**: ovens, dishwashers and washing machines with their
+  programme, progress, finish time and warnings (salt, rinse aid); daily energy
+  use for the last week from Home Assistant's statistics; printer ink and smart
+  plugs
+- **Security**: the doorbell camera (tap for the live view), its motion
+  switch and volume, a 48-hour timeline of rings and motion, sirens (testing
+  one needs a second tap) and who's home
+- **Media**: what's playing on Plex, downloads from qBittorrent, Sonarr and
+  Radarr, the next two weeks of TV and films with posters, and each library's
+  size and free space
+- **Calendar**: the next 14 days from the calendars you choose, such as iCloud
+  through the CalDAV integration
 - **Weather**
   - a large animated radar with play/pause and a time slider
   - rain expected over the next 3 hours, 15 minutes at a time
   - the next 24 hours and the next 7 days
+- **System** (admins only): pending updates, backups, devices that are
+  offline, battery levels and the internet connection
+
+Most of the panel finds things by itself: appliances are devices that report
+an operation or machine state, light scenes are `select` entities ending in
+`_scene` in the room's area, and the System page reads update, backup,
+battery and router entities.
 
 Rooms come from your Home Assistant **areas** and **floors**. A room shows a
 temperature and humidity when its area has those sensors set (Settings → Areas
@@ -31,6 +55,8 @@ temperature and humidity when its area has those sensors set (Settings → Areas
 | Rain radar | [RainViewer](https://www.rainviewer.com/api.html) (last 2 hours, every 10 minutes) | No |
 | Rain in the next 3 hours | [Open-Meteo](https://open-meteo.com/) 15-minute forecast | No |
 | Base map | Esri World Dark Gray Canvas, © Esri, HERE, Garmin, OpenStreetMap contributors | No |
+| TV and films | Your Sonarr and Radarr servers | Their API keys |
+| Downloads | Your qBittorrent server | Its Web UI login |
 | Everything else | Your Home Assistant entities | – |
 
 The integration fetches the radar frame list and the rain forecast and caches
@@ -38,6 +64,20 @@ them (5 and 10 minutes). Your location is rounded to two decimal places, about
 1 km, before it is sent to Open-Meteo. The browser loads the map and radar
 tiles directly. RainViewer's free tiles stop at zoom level 7, so closer zooms
 are scaled up from that.
+
+### Sonarr, Radarr and qBittorrent
+
+If Home Assistant's own Sonarr, Radarr or qBittorrent integrations are set up,
+the panel reuses their URLs and credentials, so there is nothing more to
+enter. Servers on your home network are treated as archives (library and free
+space only); remote ones as active (downloads too). Servers that aren't in
+Home Assistant can be added under the integration's **Configure → Add a media
+server**.
+
+The integration talks to these servers itself and caches the answers (30
+seconds for downloads, 15 minutes for upcoming releases and library sizes).
+API keys and passwords never reach the browser. Posters are loaded from
+TheTVDB and TMDB through the public links Sonarr and Radarr provide.
 
 ## Install
 
@@ -47,8 +87,8 @@ are scaled up from that.
 3. Settings → Devices & services → **Add integration** → **Home Panel**.
 4. Pick your weather entity and, optionally, an outdoor temperature sensor,
    front door camera, doorbell and motion entities, heaters, quick controls
-   and status tiles. You can change these later from the integration's
-   **Configure** button.
+   status tiles and calendars. You can change these later from the
+   integration's **Configure → Entities**.
 
 For the outdoor line on the temperature chart, use a real outdoor sensor if
 you have one. Otherwise a template sensor that copies your weather entity's

@@ -18,6 +18,8 @@ CONF_MOTION_ENTITY: Final = "motion_entity"
 CONF_HEATER_ENTITIES: Final = "heater_entities"
 CONF_CONTROL_ENTITIES: Final = "control_entities"
 CONF_STATUS_ENTITIES: Final = "status_entities"
+CONF_CALENDAR_ENTITIES: Final = "calendar_entities"
+CONF_MEDIA_SERVERS: Final = "media_servers"
 
 ENTITY_OPTIONS: Final = (
     CONF_WEATHER_ENTITY,
@@ -30,7 +32,10 @@ LIST_OPTIONS: Final = (
     CONF_HEATER_ENTITIES,
     CONF_CONTROL_ENTITIES,
     CONF_STATUS_ENTITIES,
+    CONF_CALENDAR_ENTITIES,
 )
 
 RADAR_CACHE_SECONDS: Final = 300
 NOWCAST_CACHE_SECONDS: Final = 600
+MEDIA_LIVE_SECONDS: Final = 30
+MEDIA_SLOW_SECONDS: Final = 900

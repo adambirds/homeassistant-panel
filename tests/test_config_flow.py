@@ -14,9 +14,21 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.home_panel.const import (
     CONF_CAMERA_ENTITY,
     CONF_HEATER_ENTITIES,
+    CONF_MEDIA_SERVERS,
     CONF_WEATHER_ENTITY,
     DOMAIN,
 )
+from custom_components.home_panel.media_api import MediaAuthError, MediaSourceError
+
+SERVER = {
+    "id": "abc",
+    "name": "Amsterdam",
+    "kind": "sonarr",
+    "url": "https://media.example.com/sonarr",
+    "role": "active",
+    "api_key": "key",
+    "verify_ssl": True,
+}
 
 
 @pytest.fixture(autouse=True)
@@ -77,11 +89,38 @@ async def test_only_one_entry(hass: HomeAssistant) -> None:
     assert result["reason"] == "single_instance_allowed"
 
 
-async def test_options_flow_updates_settings(hass: HomeAssistant) -> None:
-    entry = MockConfigEntry(domain=DOMAIN, options={CONF_WEATHER_ENTITY: "weather.a"})
+async def open_menu_step(
+    hass: HomeAssistant, entry: MockConfigEntry, step: str
+) -> ConfigFlowResult:
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.MENU
+    return await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": step}
+    )
+
+
+async def test_options_menu_offers_remove_only_with_servers(
+    hass: HomeAssistant,
+) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, options={})
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["menu_options"] == ["entities", "add_server"]
+
+    other = MockConfigEntry(domain=DOMAIN, options={CONF_MEDIA_SERVERS: [SERVER]})
+    other.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(other.entry_id)
+    assert "remove_server" in result["menu_options"]
+
+
+async def test_entities_step_keeps_media_servers(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        options={CONF_WEATHER_ENTITY: "weather.a", CONF_MEDIA_SERVERS: [SERVER]},
+    )
     entry.add_to_hass(hass)
 
-    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await open_menu_step(hass, entry, "entities")
     assert suggested(result, CONF_WEATHER_ENTITY) == "weather.a"
 
     result = await hass.config_entries.options.async_configure(
@@ -93,4 +132,72 @@ async def test_options_flow_updates_settings(hass: HomeAssistant) -> None:
     assert entry.options == {
         CONF_WEATHER_ENTITY: "weather.b",
         CONF_HEATER_ENTITIES: ["switch.fan_heater"],
+        CONF_MEDIA_SERVERS: [SERVER],
     }
+
+
+NEW_SERVER = {
+    "name": "Local",
+    "kind": "radarr",
+    "url": "http://nas:7878",
+    "role": "archive",
+    "api_key": "key",
+    "verify_ssl": True,
+}
+
+
+async def test_add_server_checks_connection(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, options={CONF_WEATHER_ENTITY: "weather.a"})
+    entry.add_to_hass(hass)
+    result = await open_menu_step(hass, entry, "add_server")
+
+    check = "custom_components.home_panel.config_flow.MediaClient.check"
+    with patch(check, side_effect=MediaAuthError("no")):
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], NEW_SERVER
+        )
+    assert result["errors"] == {"base": "invalid_auth"}
+
+    with patch(check, side_effect=MediaSourceError("down")):
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], NEW_SERVER
+        )
+    assert result["errors"] == {"base": "cannot_connect"}
+
+    with patch(check, return_value=None):
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], NEW_SERVER
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    [stored] = entry.options[CONF_MEDIA_SERVERS]
+    assert stored["name"] == "Local"
+    assert stored["role"] == "archive"
+    assert stored["id"]
+    assert entry.options[CONF_WEATHER_ENTITY] == "weather.a"
+
+
+async def test_add_arr_server_needs_api_key(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, options={})
+    entry.add_to_hass(hass)
+    result = await open_menu_step(hass, entry, "add_server")
+
+    without_key = {k: v for k, v in NEW_SERVER.items() if k != "api_key"}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], without_key
+    )
+
+    assert result["errors"] == {"api_key": "api_key_required"}
+
+
+async def test_remove_server(hass: HomeAssistant) -> None:
+    keep = {**SERVER, "id": "keep", "name": "Keep"}
+    entry = MockConfigEntry(domain=DOMAIN, options={CONF_MEDIA_SERVERS: [SERVER, keep]})
+    entry.add_to_hass(hass)
+    result = await open_menu_step(hass, entry, "remove_server")
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"servers": ["abc"]}
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_MEDIA_SERVERS] == [keep]

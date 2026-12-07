@@ -41,6 +41,7 @@ function makeHass(): HomeAssistant {
     config: { latitude: 0, longitude: 0, time_zone: "Europe/London" },
     connection: { subscribeMessage: async () => () => undefined },
     callWS: async <T,>() => ({}) as T,
+    callApi: async <T,>() => ({}) as T,
     callService: async () => undefined,
     hassUrl: (path = "") => path,
   };

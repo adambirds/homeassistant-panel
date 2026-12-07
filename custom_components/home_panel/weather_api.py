@@ -5,12 +5,13 @@ This module has no Home Assistant imports so it can be tested on its own.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
-import time
 from typing import Any
 
 import aiohttp
+
+from .cache import SourceError, TTLCache
 
 RAINVIEWER_URL = "https://api.rainviewer.com/public/weather-maps.json"
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
@@ -22,7 +23,7 @@ NOWCAST_STEPS = 12  # 12 x 15 minutes = the next 3 hours
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=15)
 
 
-class WeatherSourceError(Exception):
+class WeatherSourceError(SourceError):
     """A weather source could not be reached or sent bad data."""
 
 
@@ -126,34 +127,6 @@ def parse_open_meteo(payload: Mapping[str, Any]) -> Nowcast:
         raise WeatherSourceError(f"Unexpected Open-Meteo data: {err}") from err
     summary, raining_now = summarise(steps)
     return Nowcast(steps=steps, summary=summary, raining_now=raining_now)
-
-
-class TTLCache[T]:
-    """Keep one value for a fixed number of seconds."""
-
-    def __init__(self, ttl: float, clock: Callable[[], float] = time.monotonic) -> None:
-        self._ttl = ttl
-        self._clock = clock
-        self._value: T | None = None
-        self._expires = 0.0
-
-    async def get(self, load: Callable[[], Awaitable[T]]) -> T:
-        """Return the cached value, loading it again once it has expired.
-
-        If loading fails and an older value exists, the older value is kept.
-        """
-        now = self._clock()
-        if self._value is not None and now < self._expires:
-            return self._value
-        try:
-            value = await load()
-        except WeatherSourceError:
-            if self._value is not None:
-                return self._value
-            raise
-        self._value = value
-        self._expires = now + self._ttl
-        return value
 
 
 class WeatherSources:

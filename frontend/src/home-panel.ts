@@ -1,4 +1,16 @@
-import { mdiHomeOutline, mdiMenu, mdiViewDashboardOutline, mdiWeatherPartlyRainy } from "@mdi/js";
+import {
+  mdiCalendarMonth,
+  mdiCogOutline,
+  mdiHomeOutline,
+  mdiLightbulbGroupOutline,
+  mdiMenu,
+  mdiPlayBoxMultipleOutline,
+  mdiShieldHomeOutline,
+  mdiThermostat,
+  mdiViewDashboardOutline,
+  mdiWashingMachine,
+  mdiWeatherPartlyRainy,
+} from "@mdi/js";
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { loadFonts } from "./fonts";
@@ -6,15 +18,50 @@ import { clock, conditionLabel, greeting, longDate } from "./lib/format";
 import { icon } from "./lib/icons";
 import type { Forecast, HassEntity, HomeAssistant, Nowcast, PanelConfig, Unsubscribe } from "./lib/types";
 import { theme } from "./styles";
+import "./views/appliances";
+import "./views/calendar";
+import "./views/climate";
+import "./views/lighting";
+import "./views/media";
 import "./views/overview";
+import "./views/security";
+import "./views/system";
 import "./views/weather";
 
-type Page = "overview" | "weather";
+type Page =
+  | "overview"
+  | "lighting"
+  | "climate"
+  | "appliances"
+  | "security"
+  | "media"
+  | "calendar"
+  | "weather"
+  | "system";
 
-const PAGES: { id: Page; label: string; icon: string }[] = [
+interface PageInfo {
+  id: Page;
+  label: string;
+  icon: string;
+  admin?: boolean;
+}
+
+const PAGES: PageInfo[] = [
   { id: "overview", label: "Overview", icon: mdiViewDashboardOutline },
+  { id: "lighting", label: "Lighting", icon: mdiLightbulbGroupOutline },
+  { id: "climate", label: "Climate", icon: mdiThermostat },
+  { id: "appliances", label: "Appliances", icon: mdiWashingMachine },
+  { id: "security", label: "Security", icon: mdiShieldHomeOutline },
+  { id: "media", label: "Media", icon: mdiPlayBoxMultipleOutline },
+  { id: "calendar", label: "Calendar", icon: mdiCalendarMonth },
   { id: "weather", label: "Weather", icon: mdiWeatherPartlyRainy },
+  { id: "system", label: "System", icon: mdiCogOutline, admin: true },
 ];
+const PAGE_KEY = "home-panel:page";
+
+function isPage(value: string | null): value is Page {
+  return PAGES.some((page) => page.id === value);
+}
 const CLOCK_MS = 15_000;
 const NOWCAST_MS = 10 * 60_000;
 
@@ -55,7 +102,8 @@ export class HomePanel extends LitElement {
   constructor() {
     super();
     this.narrow = false;
-    this._page = "overview";
+    const saved = window.localStorage.getItem(PAGE_KEY);
+    this._page = isPage(saved) ? saved : "overview";
     this._hourly = [];
     this._daily = [];
     this._now = new Date();
@@ -80,6 +128,14 @@ export class HomePanel extends LitElement {
     if (changed.has("hass") && this.hass && !this._started) {
       this._started = true;
       this._start();
+    }
+  }
+
+  protected override updated(changed: PropertyValues<this>): void {
+    if (changed.has("_page") || changed.has("narrow")) {
+      this.renderRoot
+        .querySelector(".tabs .active")
+        ?.scrollIntoView({ inline: "center", block: "nearest" });
     }
   }
 
@@ -142,13 +198,19 @@ export class HomePanel extends LitElement {
     }
   }
 
+  private _pages(): PageInfo[] {
+    const admin = this.hass?.user?.is_admin === true;
+    return PAGES.filter((page) => !page.admin || admin);
+  }
+
   private _go(page: Page): void {
     this._page = page;
+    window.localStorage.setItem(PAGE_KEY, page);
     this.renderRoot.querySelector("main")?.scrollTo({ top: 0 });
   }
 
-  private _onNavigate(event: CustomEvent<Page>): void {
-    this._go(event.detail);
+  private _onNavigate(event: CustomEvent<string>): void {
+    if (isPage(event.detail)) this._go(event.detail);
   }
 
   private _toggleMenu(): void {
@@ -201,7 +263,7 @@ export class HomePanel extends LitElement {
     return html`
       <nav class="panel nav" aria-label="Home Panel pages">
         <div class="logo">${icon(mdiHomeOutline, 40)}</div>
-        ${PAGES.map(
+        ${this._pages().map(
           (page) => html`<button
             class="nav-btn ${this._page === page.id ? "active" : ""}"
             aria-current=${this._page === page.id ? "page" : "false"}
@@ -225,28 +287,52 @@ export class HomePanel extends LitElement {
     `;
   }
 
+  private _view(config: PanelConfig) {
+    const hass = this.hass;
+    if (!hass) return nothing;
+    const page = this._pages().some((info) => info.id === this._page) ? this._page : "overview";
+    switch (page) {
+      case "lighting":
+        return html`<hp-lighting-view .hass=${hass}></hp-lighting-view>`;
+      case "climate":
+        return html`<hp-climate-view .hass=${hass} .config=${config} .now=${this._now}></hp-climate-view>`;
+      case "appliances":
+        return html`<hp-appliances-view .hass=${hass} .config=${config} .now=${this._now}></hp-appliances-view>`;
+      case "security":
+        return html`<hp-security-view .hass=${hass} .config=${config} .now=${this._now}></hp-security-view>`;
+      case "media":
+        return html`<hp-media-view .hass=${hass} .config=${config} .now=${this._now}></hp-media-view>`;
+      case "calendar":
+        return html`<hp-calendar-view .hass=${hass} .config=${config} .now=${this._now}></hp-calendar-view>`;
+      case "system":
+        return html`<hp-system-view .hass=${hass} .now=${this._now}></hp-system-view>`;
+      case "weather":
+        return html`<hp-weather-view
+          .hass=${hass}
+          .config=${config}
+          .hourly=${this._hourly}
+          .daily=${this._daily}
+          .nowcast=${this._nowcast}
+        ></hp-weather-view>`;
+      default:
+        return html`<hp-overview
+          .hass=${hass}
+          .config=${config}
+          .hourly=${this._hourly}
+          .nowcast=${this._nowcast}
+          .now=${this._now}
+          @hp-navigate=${this._onNavigate}
+        ></hp-overview>`;
+    }
+  }
+
   protected override render() {
     if (!this.hass) return nothing;
-    let body;
-    if (this._configError) body = html`<section class="panel notice">${this._configError}</section>`;
-    else if (!this._config) body = html`<section class="panel notice">Loading…</section>`;
-    else if (this._page === "weather")
-      body = html`<hp-weather-view
-        .hass=${this.hass}
-        .config=${this._config}
-        .hourly=${this._hourly}
-        .daily=${this._daily}
-        .nowcast=${this._nowcast}
-      ></hp-weather-view>`;
-    else
-      body = html`<hp-overview
-        .hass=${this.hass}
-        .config=${this._config}
-        .hourly=${this._hourly}
-        .nowcast=${this._nowcast}
-        .now=${this._now}
-        @hp-navigate=${this._onNavigate}
-      ></hp-overview>`;
+    const body = this._configError
+      ? html`<section class="panel notice">${this._configError}</section>`
+      : !this._config
+        ? html`<section class="panel notice">Loading…</section>`
+        : this._view(this._config);
 
     return html`
       <div class="layout ${this.narrow ? "narrow" : ""}">
@@ -255,7 +341,7 @@ export class HomePanel extends LitElement {
           ${this._header()}
           ${this.narrow
             ? html`<div class="tabs" role="tablist">
-                ${PAGES.map(
+                ${this._pages().map(
                   (page) => html`<button
                     role="tab"
                     aria-selected=${this._page === page.id ? "true" : "false"}
@@ -397,9 +483,13 @@ export class HomePanel extends LitElement {
       .tabs {
         display: flex;
         gap: 8px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding-bottom: 2px;
       }
       .tabs button {
-        flex: 1;
+        flex: none;
+        padding: 0 14px;
         min-height: 44px;
         border-radius: 10px;
         border: 1px solid var(--hp-line-soft);

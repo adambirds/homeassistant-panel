@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 from homeassistant.components import frontend, panel_custom
@@ -15,6 +16,8 @@ from homeassistant.helpers.typing import ConfigType
 from .const import (
     DOMAIN,
     FRONTEND_FILE,
+    MEDIA_LIVE_SECONDS,
+    MEDIA_SLOW_SECONDS,
     NOWCAST_CACHE_SECONDS,
     PANEL_URL_PATH,
     RADAR_CACHE_SECONDS,
@@ -23,12 +26,22 @@ from .const import (
     STATIC_URL,
     WEBCOMPONENT_NAME,
 )
+from .media_api import MediaSources
 from .weather_api import WeatherSources
 from .websocket import async_register_commands
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-type HomePanelConfigEntry = ConfigEntry[WeatherSources]
+
+@dataclass(slots=True)
+class PanelData:
+    """The data sources a loaded entry keeps."""
+
+    weather: WeatherSources
+    media: MediaSources
+
+
+type HomePanelConfigEntry = ConfigEntry[PanelData]
 
 FRONTEND_DIR = Path(__file__).parent / "frontend"
 
@@ -50,12 +63,18 @@ def _bundle_version() -> str:
 
 async def async_setup_entry(hass: HomeAssistant, entry: HomePanelConfigEntry) -> bool:
     """Add the panel to the sidebar."""
-    entry.runtime_data = WeatherSources(
-        async_get_clientsession(hass),
-        hass.config.latitude,
-        hass.config.longitude,
-        radar_ttl=RADAR_CACHE_SECONDS,
-        nowcast_ttl=NOWCAST_CACHE_SECONDS,
+    session = async_get_clientsession(hass)
+    entry.runtime_data = PanelData(
+        weather=WeatherSources(
+            session,
+            hass.config.latitude,
+            hass.config.longitude,
+            radar_ttl=RADAR_CACHE_SECONDS,
+            nowcast_ttl=NOWCAST_CACHE_SECONDS,
+        ),
+        media=MediaSources(
+            session, live_ttl=MEDIA_LIVE_SECONDS, slow_ttl=MEDIA_SLOW_SECONDS
+        ),
     )
     version = await hass.async_add_executor_job(_bundle_version)
     await panel_custom.async_register_panel(

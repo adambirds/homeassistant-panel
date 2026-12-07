@@ -77,3 +77,47 @@ export function conditionLabel(condition: string | undefined): string {
   if (!condition) return "";
   return CONDITIONS[condition] ?? condition;
 }
+
+const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB", "PB"];
+
+/** 1536 → "1.5 KB". Uses 1024 steps, as the *arr apps and qBittorrent do. */
+export function bytes(value: number, digits = 1): string {
+  if (!Number.isFinite(value) || value <= 0) return "0 B";
+  const power = Math.min(BYTE_UNITS.length - 1, Math.floor(Math.log(value) / Math.log(1024)));
+  const scaled = value / 1024 ** power;
+  return `${scaled.toFixed(power === 0 ? 0 : digits)} ${BYTE_UNITS[power]}`;
+}
+
+export function speed(bytesPerSecond: number): string {
+  return `${bytes(bytesPerSecond)}/s`;
+}
+
+/** 3725 → "1 h 2 min". */
+export function duration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 60) return "under a minute";
+  const minutes = Math.round(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  if (days > 0) return `${days} d ${hours % 24} h`;
+  if (hours > 0) return `${hours} h ${minutes % 60} min`;
+  return `${minutes} min`;
+}
+
+/** "Today", "Tomorrow", or "Wed 10 Dec". */
+export function dayHeading(date: Date, now: Date, timeZone?: string): string {
+  const key = (value: Date) => value.toLocaleDateString("en-CA", { timeZone });
+  const tomorrow = new Date(now);
+  tomorrow.setDate(now.getDate() + 1);
+  if (key(date) === key(now)) return "Today";
+  if (key(date) === key(tomorrow)) return "Tomorrow";
+  return date.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone });
+}
+
+/** "in 25 min", "in 2 h", or a time of day. */
+export function untilTime(target: Date, now: Date, timeZone?: string): string {
+  const minutes = Math.round((target.getTime() - now.getTime()) / 60_000);
+  if (minutes <= 0) return "now";
+  if (minutes < 60) return `in ${minutes} min`;
+  if (minutes < 180) return `in ${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  return `at ${clock(target, timeZone)}`;
+}

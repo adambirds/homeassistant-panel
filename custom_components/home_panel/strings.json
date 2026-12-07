@@ -12,7 +12,8 @@
           "motion_entity": "Motion",
           "heater_entities": "Heaters",
           "control_entities": "Quick controls",
-          "status_entities": "Status tiles"
+          "status_entities": "Status tiles",
+          "calendar_entities": "Calendars"
         },
         "data_description": {
           "weather_entity": "Forecast and current conditions.",
@@ -22,7 +23,8 @@
           "motion_entity": "Event or binary sensor for motion at the door.",
           "heater_entities": "Climate entities and plugs that count as heating.",
           "control_entities": "Tiles on the overview.",
-          "status_entities": "Appliances or sensors shown under the house status."
+          "status_entities": "Appliances or sensors shown under the house status.",
+          "calendar_entities": "Calendars shown on the Calendar page, such as iCloud through CalDAV."
         }
       }
     },
@@ -34,6 +36,14 @@
     "step": {
       "init": {
         "title": "Home Panel",
+        "menu_options": {
+          "entities": "Entities",
+          "add_server": "Add a media server",
+          "remove_server": "Remove media servers"
+        }
+      },
+      "entities": {
+        "title": "Entities",
         "data": {
           "weather_entity": "Weather",
           "outdoor_temperature_entity": "Outdoor temperature",
@@ -42,7 +52,8 @@
           "motion_entity": "Motion",
           "heater_entities": "Heaters",
           "control_entities": "Quick controls",
-          "status_entities": "Status tiles"
+          "status_entities": "Status tiles",
+          "calendar_entities": "Calendars"
         },
         "data_description": {
           "weather_entity": "Forecast and current conditions.",
@@ -52,8 +63,58 @@
           "motion_entity": "Event or binary sensor for motion at the door.",
           "heater_entities": "Climate entities and plugs that count as heating.",
           "control_entities": "Tiles on the overview.",
-          "status_entities": "Appliances or sensors shown under the house status."
+          "status_entities": "Appliances or sensors shown under the house status.",
+          "calendar_entities": "Calendars shown on the Calendar page, such as iCloud through CalDAV."
+        },
+        "description": "Choose what the panel shows."
+      },
+      "add_server": {
+        "title": "Add a media server",
+        "description": "Sonarr and Radarr need an API key (Settings → General). qBittorrent needs its Web UI login, unless it lets this address in without one.",
+        "data": {
+          "name": "Name",
+          "kind": "Type",
+          "url": "URL",
+          "role": "Role",
+          "api_key": "API key",
+          "username": "Username",
+          "password": "Password",
+          "verify_ssl": "Verify SSL certificate"
+        },
+        "data_description": {
+          "name": "Shown on the Media page, such as \"Amsterdam\".",
+          "url": "Including any URL base, such as https://example.com/sonarr.",
+          "role": "Active servers show downloads; archive servers show what is stored.",
+          "api_key": "Sonarr and Radarr only.",
+          "username": "qBittorrent only.",
+          "password": "qBittorrent only."
         }
+      },
+      "remove_server": {
+        "title": "Remove media servers",
+        "data": {
+          "servers": "Servers to remove"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Couldn't reach the server. Check the URL.",
+      "invalid_auth": "The server rejected the API key or login.",
+      "api_key_required": "Sonarr and Radarr need an API key."
+    }
+  },
+  "selector": {
+    "kind": {
+      "options": {
+        "sonarr": "Sonarr",
+        "radarr": "Radarr",
+        "qbittorrent": "qBittorrent"
+      }
+    },
+    "role": {
+      "options": {
+        "active": "Active (downloads)",
+        "archive": "Archive"
       }
     }
   }
