@@ -32,8 +32,10 @@ import { attr, deviceName, domainOf, friendlyName, isAvailable, moreInfo } from 
 import { clock, untilTime } from "../lib/format";
 import { icon } from "../lib/icons";
 import type { HassEntity, HomeAssistant, PanelConfig } from "../lib/types";
+import { readHomeConnect } from "../lib/homeconnect";
 import { isSamsungWasher } from "../lib/washer";
 import { theme, views } from "../styles";
+import "../components/homeconnect-controls";
 import "../components/washer-controls";
 
 const ENERGY_DAYS = 7;
@@ -199,9 +201,13 @@ export class HpAppliancesView extends LitElement {
     if (isAvailable(appliance.energy)) facts.push(["Energy to date", this._state(appliance.energy)]);
     const powerOn = appliance.power?.state === "on";
     const washer = isSamsungWasher(this.hass, appliance.deviceId);
+    const connected = phase === "offline" ? null : readHomeConnect(this.hass, appliance.deviceId, applianceKind(appliance));
+    // A running dishwasher has nothing to adjust; a running oven has its temperature.
+    const homeConnect = connected && !(phase === "running" && connected.kind === "dishwasher") ? connected : null;
+    const wide = washer || homeConnect !== null;
     const chip = { running: "Running", finished: "Finished", idle: "Idle", offline: "Offline" }[phase];
     const chipClass = { running: "warm", finished: "good", idle: "", offline: "bad" }[phase];
-    return html`<section class="panel appliance ${phase} ${washer ? "wide" : ""}">
+    return html`<section class="panel appliance ${phase} ${wide ? "wide" : ""}">
       <div class="status">
         <div class="summary">
           ${this._ring(appliance, phase)}
@@ -265,7 +271,16 @@ export class HpAppliancesView extends LitElement {
             <p class="label">Programme</p>
             <hp-washer-controls .hass=${this.hass} .deviceId=${appliance.deviceId}></hp-washer-controls>
           </div>`
-        : nothing}
+        : homeConnect
+          ? html`<div class="controls">
+              <p class="label">${phase === "running" ? "Adjust" : "Controls"}</p>
+              <hp-homeconnect-controls
+                .hass=${this.hass}
+                .appliance=${homeConnect}
+                .running=${phase === "running"}
+              ></hp-homeconnect-controls>
+            </div>`
+          : nothing}
     </section>`;
   }
 

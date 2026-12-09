@@ -10,6 +10,10 @@ import { average, buildRooms, entityArea, isHeating, numericState, type Room } f
 import type { HassEntity, HomeAssistant, PanelConfig } from "../lib/types";
 import { theme, views } from "../styles";
 import { define } from "../lib/define";
+import { nextTarget, settle, type PendingChange } from "../lib/pending";
+
+/** Quick taps are gathered into one change, sent this long after the last. */
+const SEND_DELAY_MS = 900;
 
 function comfort(value: number | null): { label: string; tone: string } {
   if (value === null) return { label: "No sensor", tone: "" };
@@ -32,15 +36,73 @@ export class HpClimateView extends LitElement {
     hass: { attribute: false },
     config: { attribute: false },
     now: { attribute: false },
+    _pending: { state: true },
+    _failed: { state: true },
   };
 
   declare hass: HomeAssistant;
   declare config: PanelConfig;
   declare now: Date;
+  /** Changes sent (or about to be) that HA hasn't confirmed yet, by entity. */
+  declare _pending: Record<string, PendingChange>;
+  /** Heaters whose last change never showed up in HA. */
+  declare _failed: Set<string>;
+
+  private _sendTimers = new Map<string, number>();
+  private _failedTimers = new Map<string, number>();
 
   constructor() {
     super();
     this.now = new Date();
+    this._pending = {};
+    this._failed = new Set();
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    for (const timer of this._sendTimers.values()) window.clearTimeout(timer);
+    for (const timer of this._failedTimers.values()) window.clearTimeout(timer);
+  }
+
+  /** Drop pending changes once HA shows them, or give up after a while. */
+  protected override willUpdate(changed: Map<string, unknown>): void {
+    if (!changed.has("hass") && !changed.has("now")) return;
+    const now = Date.now();
+    let next: Record<string, PendingChange> | undefined;
+    for (const [id, change] of Object.entries(this._pending)) {
+      if (this._sendTimers.has(id)) continue; // not sent yet
+      const result = settle(change, this.hass.states[id], now);
+      if (result === "waiting") continue;
+      next ??= { ...this._pending };
+      delete next[id];
+      if (result === "failed") this._markFailed(id);
+    }
+    if (next) this._pending = next;
+  }
+
+  private _markFailed(id: string): void {
+    this._failed = new Set(this._failed).add(id);
+    window.clearTimeout(this._failedTimers.get(id));
+    this._failedTimers.set(
+      id,
+      window.setTimeout(() => {
+        const failed = new Set(this._failed);
+        failed.delete(id);
+        this._failed = failed;
+      }, 15_000),
+    );
+  }
+
+  private _remember(id: string, patch: Partial<PendingChange>): void {
+    const failed = new Set(this._failed);
+    failed.delete(id);
+    this._failed = failed;
+    this._pending = { ...this._pending, [id]: { ...this._pending[id], ...patch, since: Date.now() } };
+  }
+
+  /** The target to show: what was asked for, else what HA reports. */
+  private _shownTarget(entity: HassEntity): number | undefined {
+    return this._pending[entity.entity_id]?.target ?? attr<number>(entity, "temperature");
   }
 
   private _heaters(): HassEntity[] {
@@ -51,13 +113,33 @@ export class HpClimateView extends LitElement {
       .filter((entity): entity is HassEntity => entity !== undefined);
   }
 
+  /** Taps add to whatever is showing; the change is sent once they stop. */
   private _setTarget(entity: HassEntity, delta: number): void {
-    const current = attr<number>(entity, "temperature");
-    if (current === undefined) return;
+    const shown = this._shownTarget(entity);
+    if (shown === undefined) return;
+    const id = entity.entity_id;
     const min = attr<number>(entity, "min_temp") ?? 5;
     const max = attr<number>(entity, "max_temp") ?? 35;
-    const target = Math.min(max, Math.max(min, Math.round((current + delta) * 10) / 10));
-    void this.hass.callService("climate", "set_temperature", { temperature: target }, { entity_id: entity.entity_id });
+    const target = nextTarget(shown, delta, min, max);
+    this._remember(id, { target });
+    window.clearTimeout(this._sendTimers.get(id));
+    this._sendTimers.set(
+      id,
+      window.setTimeout(() => {
+        this._sendTimers.delete(id);
+        this._pending = { ...this._pending, [id]: { ...this._pending[id], target, since: Date.now() } };
+        this.hass
+          .callService("climate", "set_temperature", { temperature: target }, { entity_id: id })
+          .catch(() => this._giveUp(id));
+      }, SEND_DELAY_MS),
+    );
+  }
+
+  private _giveUp(id: string): void {
+    const next = { ...this._pending };
+    delete next[id];
+    this._pending = next;
+    this._markFailed(id);
   }
 
   private _togglePower(entity: HassEntity): void {
@@ -66,10 +148,14 @@ export class HpClimateView extends LitElement {
       return;
     }
     const modes = attr<string[]>(entity, "hvac_modes") ?? [];
+    const state = this._pending[entity.entity_id]?.mode ?? entity.state;
     const mode =
-      entity.state === "off" ? (modes.find((m) => m === "heat") ?? modes.find((m) => m !== "off")) : "off";
+      state === "off" ? (modes.find((m) => m === "heat") ?? modes.find((m) => m !== "off")) : "off";
     if (mode) {
-      void this.hass.callService("climate", "set_hvac_mode", { hvac_mode: mode }, { entity_id: entity.entity_id });
+      this._remember(entity.entity_id, { mode });
+      this.hass
+        .callService("climate", "set_hvac_mode", { hvac_mode: mode }, { entity_id: entity.entity_id })
+        .catch(() => this._giveUp(entity.entity_id));
     }
   }
 
@@ -120,10 +206,13 @@ export class HpClimateView extends LitElement {
   private _heater(entity: HassEntity) {
     const isClimate = domainOf(entity.entity_id) === "climate";
     const offline = entity.state === "unavailable";
-    const on = isClimate ? entity.state !== "off" && !offline : entity.state === "on";
-    const heating = isHeating(entity);
+    const pending = this._pending[entity.entity_id];
+    const mode = pending?.mode ?? entity.state;
+    const on = isClimate ? mode !== "off" && !offline : entity.state === "on";
+    const heating = on && isHeating(entity);
     const current = attr<number>(entity, "current_temperature");
-    const target = attr<number>(entity, "temperature");
+    const target = isClimate ? this._shownTarget(entity) : undefined;
+    const failed = this._failed.has(entity.entity_id);
     const step = attr<number>(entity, "target_temp_step") ?? 0.5;
     const autoOff = isClimate ? null : this._autoOff(entity);
     return html`<div class="heater ${heating ? "heating" : on ? "on" : ""}">
@@ -162,6 +251,11 @@ export class HpClimateView extends LitElement {
             </button>
           </div>`
         : nothing}
+      ${pending
+        ? html`<p class="small muted">Sending to the heater…</p>`
+        : failed
+          ? html`<p class="small red">Didn't reach the heater. Showing what it reports.</p>`
+          : nothing}
       ${autoOff ? html`<p class="small amber">${autoOff}</p>` : nothing}
     </div>`;
   }

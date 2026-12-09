@@ -26,6 +26,8 @@ export interface HassEntityEntry {
   entity_id: string;
   area_id?: string | null;
   device_id?: string | null;
+  /** The integration that provides the entity, e.g. "home_connect". */
+  platform?: string;
   hidden?: boolean;
   entity_category?: string | null;
 }
