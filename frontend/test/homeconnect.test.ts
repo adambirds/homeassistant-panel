@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { dishwasherStart, ovenStart, programmeLabel, readHomeConnect, secondsUntil } from "../src/lib/homeconnect";
+import {
+  dishwasherStart,
+  ovenStart,
+  programmeLabel,
+  programmeOptions,
+  readHomeConnect,
+  secondsUntil,
+  sortProgrammes,
+} from "../src/lib/homeconnect";
 import { entity, fakeHass } from "./fixtures";
 
 const PROGRAMMES = ["dishcare_dishwasher_program_eco_50", "dishcare_dishwasher_program_quick_45"];
@@ -45,14 +53,50 @@ describe("readHomeConnect", () => {
 });
 
 describe("programmeLabel", () => {
-  it("strips the Home Connect prefix", () => {
-    expect(programmeLabel("dishcare_dishwasher_program_eco_50")).toBe("Eco 50");
-    expect(programmeLabel("cooking_oven_program_heating_mode_hot_air")).toBe("Hot air");
+  it("uses the Home Connect app's names", () => {
+    expect(programmeLabel("dishcare_dishwasher_program_intensiv_power")).toBe("Chef 70°");
+    expect(programmeLabel("dishcare_dishwasher_program_night_wash")).toBe("Silence");
   });
 
-  it("prefers Home Assistant's translation", () => {
-    const hass = fakeHass({ formatEntityState: () => "Eco 50°C" });
-    expect(programmeLabel("dishcare_dishwasher_program_eco_50", hass, entity("select.x", ""))).toBe("Eco 50°C");
+  it("falls back to Home Assistant's translation, then a tidied key", () => {
+    const hass = fakeHass({ formatEntityState: () => "Intensive 45ºC" });
+    expect(programmeLabel("dishcare_dishwasher_program_intensiv_45", hass, entity("select.x", ""))).toBe("Intensive 45ºC");
+    expect(programmeLabel("cooking_oven_program_heating_mode_hot_air")).toBe("Hot air");
+  });
+});
+
+describe("sortProgrammes", () => {
+  it("follows the app's order", () => {
+    expect(
+      sortProgrammes([
+        "dishcare_dishwasher_program_super_60",
+        "dishcare_dishwasher_program_intensiv_power",
+        "dishcare_dishwasher_program_eco_50",
+      ]),
+    ).toEqual([
+      "dishcare_dishwasher_program_eco_50",
+      "dishcare_dishwasher_program_intensiv_power",
+      "dishcare_dishwasher_program_super_60",
+    ]);
+  });
+});
+
+describe("programmeOptions", () => {
+  it("names options as the app does, in its order, with Quiet now greyed out", () => {
+    const options = [
+      entity("switch.dishwasher_brilliance_dry", "off"),
+      entity("switch.dishwasher_hygiene", "on"),
+      entity("switch.dishwasher_vario_speed", "off"),
+    ];
+    const quiet = entity("switch.dishwasher_silence_on_demand", "unavailable");
+    const zone = entity("switch.dishwasher_intensive_zone", "unavailable");
+    const shown = programmeOptions(options, [...options, quiet, zone]);
+    expect(shown.map((o) => [o.label, o.disabled])).toEqual([
+      ["Extra Speed", false],
+      ["Quiet now", true],
+      ["Extra Hygiene", false],
+      ["Extra Shine", false],
+    ]);
   });
 });
 

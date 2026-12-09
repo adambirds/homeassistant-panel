@@ -11,6 +11,7 @@ import {
   errorMessage,
   ovenStart,
   programmeLabel,
+  programmeOptions,
   secondsUntil,
   type HomeConnect,
   type OvenForm,
@@ -186,18 +187,19 @@ export class HpHomeConnectControls extends LitElement {
     return html`
       <div class="grid">
         ${this._programmeSelect(selected, (value) => this._select(value), locked)}
-        ${this.appliance.options.map((option) => {
-          const on = option.state === "on";
-          const label = shortName(friendlyName(option), deviceName(this.hass, this.appliance.deviceId).trim());
+        ${programmeOptions(this.appliance.options, this.appliance.switches).map(({ entity, label, disabled }) => {
+          const on = entity.state === "on";
+          const name = label ?? shortName(friendlyName(entity), deviceName(this.hass, this.appliance.deviceId).trim());
           return html`<label class="field">
-            <span class="label">${label}</span>
+            <span class="label">${name}</span>
             <button
               class="btn ${on ? "on" : ""}"
-              ?disabled=${locked}
+              ?disabled=${locked || disabled}
+              title=${disabled ? "Only while a programme is running" : ""}
               aria-pressed=${on ? "true" : "false"}
-              @click=${() => this._toggleOption(option.entity_id, on)}
+              @click=${() => this._toggleOption(entity.entity_id, on)}
             >
-              ${on ? "On" : "Off"}
+              ${disabled ? "Running only" : on ? "On" : "Off"}
             </button>
           </label>`;
         })}

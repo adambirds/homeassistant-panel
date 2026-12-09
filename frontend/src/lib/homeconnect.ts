@@ -27,6 +27,8 @@ export interface HomeConnect {
   power?: HassEntity;
   /** Programme option switches that the current programme supports. */
   options: HassEntity[];
+  /** Every switch of the appliance, for options that are only sometimes available. */
+  switches: HassEntity[];
   /** Oven setpoint of the running programme. */
   setpoint?: HassEntity;
 }
@@ -61,7 +63,9 @@ export function readHomeConnect(hass: HomeAssistant, deviceId: string, kind: str
     kind,
     selected,
     active,
-    programmes: Array.isArray(options) ? options.filter((o): o is string => typeof o === "string") : [],
+    programmes: sortProgrammes(
+      Array.isArray(options) ? options.filter((o): o is string => typeof o === "string") : [],
+    ),
     remoteStart: remote && remote.state !== "unavailable" ? remote.state === "on" : null,
     power: entities.find((entity) => domainOf(entity.entity_id) === "switch" && entity.entity_id.endsWith("_power")),
     options: entities.filter(
@@ -71,14 +75,85 @@ export function readHomeConnect(hass: HomeAssistant, deviceId: string, kind: str
         entity.state !== "unavailable" &&
         entity.state !== "unknown",
     ),
+    switches: entities.filter((entity) => domainOf(entity.entity_id) === "switch"),
     setpoint: entities.find(
       (entity) => domainOf(entity.entity_id) === "number" && entity.entity_id.endsWith("_target_temperature"),
     ),
   };
 }
 
-/** "dishcare_dishwasher_program_eco_50" → "Eco 50" when HA has no translation. */
+/**
+ * Names the Home Connect app uses, which differ from Home Assistant's
+ * (HA calls Chef 70 "Intensive power"). Listed in the app's order.
+ */
+const PROGRAMME_NAMES: [string, string][] = [
+  ["dishcare_dishwasher_program_eco_50", "Eco 50°"],
+  ["dishcare_dishwasher_program_auto_2", "Auto 45–65°"],
+  ["dishcare_dishwasher_program_intensiv_power", "Chef 70°"],
+  ["dishcare_dishwasher_program_kurz_60", "Classic 60°"],
+  ["dishcare_dishwasher_program_glas_40", "Glass 40°"],
+  ["dishcare_dishwasher_program_machine_care", "Easy Clean"],
+  ["dishcare_dishwasher_program_pre_rinse", "Pre-rinse"],
+  ["dishcare_dishwasher_program_night_wash", "Silence"],
+  ["dishcare_dishwasher_program_mixed_load", "Mixed Load"],
+  ["dishcare_dishwasher_program_quick_45", "Quick wash 45°"],
+  ["dishcare_dishwasher_program_quick_d", "Quick Wash and Dry"],
+  ["dishcare_dishwasher_program_learning_dishwasher", "Intelligent"],
+  ["dishcare_dishwasher_program_super_60", "Super 60°"],
+];
+const PROGRAMME_ORDER = new Map(PROGRAMME_NAMES.map(([key], index) => [key, index]));
+const PROGRAMME_LABELS = new Map(PROGRAMME_NAMES);
+
+/** Dishwasher options by entity id suffix, with the app's names, in its order. */
+const OPTION_NAMES: [string, string][] = [
+  ["_vario_speed", "Extra Speed"],
+  ["_silence_on_demand", "Quiet now"],
+  ["_hygiene", "Extra Hygiene"],
+  ["_brilliance_dry", "Extra Shine"],
+  ["_intensive_zone", "Intensive Zone"],
+  ["_half_load", "Half Load"],
+  ["_extra_dry", "Extra Dry"],
+  ["_eco_dry", "Eco Dry"],
+  ["_zeolite_dry", "Zeolite Dry"],
+];
+/** Options the appliance only offers while a programme runs. */
+const RUNNING_ONLY = new Set(["_silence_on_demand"]);
+
+export interface ProgrammeOption {
+  entity: HassEntity;
+  label: string | null;
+  /** Shown but can't be changed now. */
+  disabled: boolean;
+}
+
+/** The dishwasher's option switches to show, in the app's order. */
+export function programmeOptions(options: HassEntity[], all: HassEntity[]): ProgrammeOption[] {
+  const shown: ProgrammeOption[] = [];
+  for (const [suffix, label] of OPTION_NAMES) {
+    const available = options.find((entity) => entity.entity_id.endsWith(suffix));
+    if (available) {
+      shown.push({ entity: available, label, disabled: false });
+      continue;
+    }
+    const idle = RUNNING_ONLY.has(suffix) ? all.find((entity) => entity.entity_id.endsWith(suffix)) : undefined;
+    if (idle) shown.push({ entity: idle, label, disabled: true });
+  }
+  for (const entity of options) {
+    if (!shown.some((option) => option.entity === entity)) shown.push({ entity, label: null, disabled: false });
+  }
+  return shown;
+}
+
+/** Programmes sorted as the Home Connect app lists them. */
+export function sortProgrammes(programmes: string[]): string[] {
+  const order = (key: string) => PROGRAMME_ORDER.get(key) ?? PROGRAMME_NAMES.length;
+  return [...programmes].sort((a, b) => order(a) - order(b));
+}
+
+/** The app's name for a programme, else HA's translation, else a tidied key. */
 export function programmeLabel(value: string, hass?: HomeAssistant, entity?: HassEntity): string {
+  const known = PROGRAMME_LABELS.get(value);
+  if (known) return known;
   const translated = entity && hass?.formatEntityState?.(entity, value);
   if (translated && translated !== value) return translated;
   const prefix = PREFIXES.find((p) => value.startsWith(p));
