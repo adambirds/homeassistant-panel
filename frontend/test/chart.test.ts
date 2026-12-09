@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { areaPath, extent, historyPoints, hourly, lastValue, linePath } from "../src/lib/chart";
+import {
+  areaPath,
+  averageSeries,
+  extent,
+  historyPoints,
+  hourly,
+  lastValue,
+  linePath,
+  minMax,
+  nearestIndex,
+  ticks,
+} from "../src/lib/chart";
 
 const HOUR = 3_600_000;
 
@@ -82,5 +93,31 @@ describe("lastValue", () => {
   it("skips trailing gaps", () => {
     expect(lastValue([1, 2, null])).toBe(2);
     expect(lastValue([null])).toBeNull();
+  });
+});
+
+describe("averageSeries", () => {
+  it("averages point by point, skipping gaps", () => {
+    expect(averageSeries([[20, null, 22], [22, 18, null]])).toEqual([21, 18, 22]);
+    expect(averageSeries([[null], [null]])).toEqual([null]);
+  });
+});
+
+describe("ticks", () => {
+  it("picks a round step", () => {
+    expect(ticks([5, 27])).toEqual([5, 10, 15, 20, 25]);
+    expect(ticks([19, 23])).toEqual([19, 20, 21, 22, 23]);
+  });
+});
+
+describe("nearestIndex and minMax", () => {
+  it("maps a position to the nearest point", () => {
+    expect(nearestIndex(0, 24)).toBe(0);
+    expect(nearestIndex(1, 24)).toBe(23);
+    expect(nearestIndex(0.5, 3)).toBe(1);
+  });
+  it("finds the range", () => {
+    expect(minMax([null, 3, 1, 2])).toEqual([1, 3]);
+    expect(minMax([null])).toBeNull();
   });
 });

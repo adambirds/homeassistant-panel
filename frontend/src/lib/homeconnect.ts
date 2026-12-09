@@ -31,6 +31,9 @@ export interface HomeConnect {
   switches: HassEntity[];
   /** Oven setpoint of the running programme. */
   setpoint?: HassEntity;
+  childLock?: HassEntity;
+  /** Kitchen timer, in seconds (0 when not set). */
+  alarm?: HassEntity;
 }
 
 /** Switches that are settings of the appliance, not options of a programme. */
@@ -79,6 +82,8 @@ export function readHomeConnect(hass: HomeAssistant, deviceId: string, kind: str
     setpoint: entities.find(
       (entity) => domainOf(entity.entity_id) === "number" && entity.entity_id.endsWith("_target_temperature"),
     ),
+    childLock: entities.find((entity) => domainOf(entity.entity_id) === "switch" && entity.entity_id.endsWith("_child_lock")),
+    alarm: entities.find((entity) => domainOf(entity.entity_id) === "number" && entity.entity_id.endsWith("_alarm_clock")),
   };
 }
 
@@ -100,6 +105,18 @@ const PROGRAMME_NAMES: [string, string][] = [
   ["dishcare_dishwasher_program_quick_d", "Quick Wash and Dry"],
   ["dishcare_dishwasher_program_learning_dishwasher", "Intelligent"],
   ["dishcare_dishwasher_program_super_60", "Super 60°"],
+  // Ovens, as the app lists them.
+  ["cooking_oven_program_heating_mode_let_rest", "Let rest"],
+  ["cooking_oven_program_heating_mode_pre_heating", "Preheat"],
+  ["cooking_oven_program_heating_mode_pizza_setting", "Circotherm intensive"],
+  ["cooking_oven_program_heating_mode_hot_air_gentle", "CircoTherm gentle"],
+  ["cooking_oven_program_heating_mode_bread_baking", "Bread-baking"],
+  ["cooking_oven_program_heating_mode_bottom_heating", "Bottom heating"],
+  ["cooking_oven_program_heating_mode_grill_large_area", "Grill, large area"],
+  ["cooking_oven_program_heating_mode_hot_air_grilling", "Circo-roasting"],
+  ["cooking_oven_program_heating_mode_top_bottom_heating", "Top and bottom heat"],
+  ["cooking_oven_program_heating_mode_hot_air", "3D Hot air"],
+  ["cooking_oven_program_heating_mode_sabbath_programme", "Sabbath programme"],
 ];
 const PROGRAMME_ORDER = new Map(PROGRAMME_NAMES.map(([key], index) => [key, index]));
 const PROGRAMME_LABELS = new Map(PROGRAMME_NAMES);
@@ -178,6 +195,8 @@ export interface OvenForm {
   /** Minutes; blank runs until stopped. */
   minutes: string;
   fastPreheat: boolean;
+  /** HH:MM to start at; blank starts now. */
+  startAt?: string;
 }
 
 export const OVEN_MIN = 30;
@@ -187,6 +206,7 @@ export const OVEN_MAX = 300;
 export function ovenStart(
   deviceId: string,
   form: OvenForm,
+  now: Date = new Date(),
 ): { ok: true; data: Record<string, unknown> } | { ok: false; error: string } {
   if (!form.programme) return { ok: false, error: "Pick a heating mode" };
   const temperature = Number(form.temperature);
@@ -209,6 +229,11 @@ export function ovenStart(
   if (form.fastPreheat) {
     if (temperature < 100) return { ok: false, error: "Fast pre-heat needs 100°C or more" };
     data["cooking_oven_option_fast_pre_heat"] = true;
+  }
+  if (form.startAt) {
+    const seconds = secondsUntil(form.startAt, now);
+    if (seconds === null) return { ok: false, error: "Pick a valid start time" };
+    data["b_s_h_common_option_start_in_relative"] = seconds;
   }
   return { ok: true, data };
 }
@@ -234,4 +259,20 @@ export function errorMessage(err: unknown, fallback: string): string {
     return err.message;
   }
   return fallback;
+}
+
+/** When a kitchen timer set to `seconds` at `setAt` goes off, if it hasn't yet. */
+export function alarmEnds(seconds: number, setAt: string, now: Date): Date | null {
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
+  const end = new Date(new Date(setAt).getTime() + seconds * 1000);
+  return Number.isFinite(end.getTime()) && end > now ? end : null;
+}
+
+/** Data for home_connect.change_setting to set (or with 0, cancel) the alarm. */
+export function alarmSetting(deviceId: string, minutes: number): Record<string, unknown> {
+  return {
+    device_id: deviceId,
+    key: "BSH.Common.Setting.AlarmClock",
+    value: Math.max(0, Math.round(minutes * 60)),
+  };
 }

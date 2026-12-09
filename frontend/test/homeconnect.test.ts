@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  alarmEnds,
+  alarmSetting,
   dishwasherStart,
   ovenStart,
   programmeLabel,
@@ -61,7 +63,7 @@ describe("programmeLabel", () => {
   it("falls back to Home Assistant's translation, then a tidied key", () => {
     const hass = fakeHass({ formatEntityState: () => "Intensive 45ºC" });
     expect(programmeLabel("dishcare_dishwasher_program_intensiv_45", hass, entity("select.x", ""))).toBe("Intensive 45ºC");
-    expect(programmeLabel("cooking_oven_program_heating_mode_hot_air")).toBe("Hot air");
+    expect(programmeLabel("cooking_oven_program_cleaning_pyrolysis")).toBe("Cleaning pyrolysis");
   });
 });
 
@@ -148,5 +150,34 @@ describe("ovenStart", () => {
     expect(ovenStart("ov", { ...form, minutes: "0" }).ok).toBe(false);
     expect(ovenStart("ov", { ...form, temperature: "80", fastPreheat: true }).ok).toBe(false);
     expect(ovenStart("ov", { ...form, programme: "" }).ok).toBe(false);
+  });
+});
+
+describe("oven extras", () => {
+  it("uses the app's heating mode names", () => {
+    expect(programmeLabel("cooking_oven_program_heating_mode_hot_air")).toBe("3D Hot air");
+    expect(programmeLabel("cooking_oven_program_heating_mode_pizza_setting")).toBe("Circotherm intensive");
+  });
+
+  it("adds a start time to the oven", () => {
+    const now = new Date(2026, 11, 9, 17, 0, 0);
+    const result = ovenStart(
+      "ov",
+      { programme: "cooking_oven_program_heating_mode_hot_air", temperature: "180", minutes: "", fastPreheat: false, startAt: "17:30" },
+      now,
+    );
+    expect(result.ok && result.data["b_s_h_common_option_start_in_relative"]).toBe(1800);
+  });
+
+  it("works out when the alarm rings", () => {
+    const now = new Date("2026-12-09T17:05:00Z");
+    expect(alarmEnds(600, "2026-12-09T17:00:00Z", now)?.toISOString()).toBe("2026-12-09T17:10:00.000Z");
+    expect(alarmEnds(60, "2026-12-09T17:00:00Z", now)).toBeNull();
+    expect(alarmEnds(0, "2026-12-09T17:00:00Z", now)).toBeNull();
+  });
+
+  it("sets and cancels the alarm through the setting", () => {
+    expect(alarmSetting("ov", 10)).toEqual({ device_id: "ov", key: "BSH.Common.Setting.AlarmClock", value: 600 });
+    expect(alarmSetting("ov", 0).value).toBe(0);
   });
 });

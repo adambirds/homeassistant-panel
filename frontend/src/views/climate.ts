@@ -296,8 +296,13 @@ export class HpClimateView extends LitElement {
       ${this._summary(rooms, heaters)}
       <div class="columns">
         <section class="panel card chart">
-          <h2 class="heading">Last 24 hours</h2>
-          <hp-temperature-chart .hass=${this.hass} .lines=${lines} .outdoor=${this.config.outdoor_temperature_entity}></hp-temperature-chart>
+          <h2 class="heading">Temperatures</h2>
+          <hp-temperature-chart
+            ranges
+            .hass=${this.hass}
+            .lines=${lines}
+            .outdoor=${this.config.outdoor_temperature_entity}
+          ></hp-temperature-chart>
         </section>
         <section class="panel card">
           <h2 class="heading">Heaters</h2>

@@ -1,12 +1,14 @@
-import { mdiMinus, mdiPlay, mdiPlus } from "@mdi/js";
+import { mdiAlarm, mdiAlarmOff, mdiLock, mdiLockOpenVariant, mdiMinus, mdiPlay, mdiPlus } from "@mdi/js";
 import { LitElement, css, html, nothing } from "lit";
 
 import { define } from "../lib/define";
-import { deviceName, friendlyName, shortName } from "../lib/entities";
+import { deviceName, friendlyName, isAvailable, shortName } from "../lib/entities";
 import { clock, duration } from "../lib/format";
 import {
   OVEN_MAX,
   OVEN_MIN,
+  alarmEnds,
+  alarmSetting,
   dishwasherStart,
   errorMessage,
   ovenStart,
@@ -27,6 +29,7 @@ const DEFAULT_OVEN: OvenForm = {
   temperature: "180",
   minutes: "",
   fastPreheat: false,
+  startAt: "",
 };
 
 /** Programme, options and Start for a Home Connect dishwasher or oven. */
@@ -40,6 +43,7 @@ export class HpHomeConnectControls extends LitElement {
     _startAt: { state: true },
     _oven: { state: true },
     _confirm: { state: true },
+    _alarmMinutes: { state: true },
   };
 
   declare hass: HomeAssistant;
@@ -50,6 +54,7 @@ export class HpHomeConnectControls extends LitElement {
   declare _startAt: string;
   declare _oven: OvenForm;
   declare _confirm: boolean;
+  declare _alarmMinutes: string;
 
   private _confirmTimer?: number;
 
@@ -60,6 +65,7 @@ export class HpHomeConnectControls extends LitElement {
     this._startAt = "";
     this._oven = { ...DEFAULT_OVEN };
     this._confirm = false;
+    this._alarmMinutes = "";
   }
 
   override disconnectedCallback(): void {
@@ -299,20 +305,104 @@ export class HpHomeConnectControls extends LitElement {
             ${form.fastPreheat ? "On" : "Off"}
           </button>
         </label>
+        <label class="field">
+          <span class="label">Start at</span>
+          <input
+            type="time"
+            step="300"
+            .value=${form.startAt ?? ""}
+            ?disabled=${this._busy}
+            @change=${(ev: Event) => update({ startAt: (ev.target as HTMLInputElement).value })}
+          />
+        </label>
       </div>
       <div class="row buttons">
         <button class="btn warm" ?disabled=${!canStart} @click=${() => this._startOven()}>
-          ${icon(mdiPlay, 18)} ${this._confirm ? "Tap again to start the oven" : "Start oven"}
+          ${icon(mdiPlay, 18)}
+          ${this._confirm ? "Tap again to start the oven" : form.startAt ? `Start at ${form.startAt}` : "Start oven"}
         </button>
       </div>
     `;
   }
 
+  private _setAlarm(minutes: number): void {
+    const data = alarmSetting(this.appliance.deviceId, minutes);
+    void this._run(async () => {
+      await this.hass.callService("home_connect", "change_setting", data);
+      this._alarmMinutes = "";
+    }, "The oven refused that alarm");
+  }
+
+  private _toggleChildLock(): void {
+    const lock = this.appliance.childLock;
+    if (!lock) return;
+    void this._run(
+      () => this.hass.callService("switch", lock.state === "on" ? "turn_off" : "turn_on", {}, { entity_id: lock.entity_id }),
+      "The oven refused that",
+    );
+  }
+
+  /** Alarm and child lock: these work without Remote Start. */
+  private _ovenExtras() {
+    const { alarm, childLock } = this.appliance;
+    if (!alarm && !childLock) return nothing;
+    const zone = this.hass.config.time_zone;
+    const now = new Date();
+    const ends = alarm && isAvailable(alarm) ? alarmEnds(Number(alarm.state), alarm.last_updated, now) : null;
+    const minutes = Number(this._alarmMinutes);
+    const validMinutes = Number.isInteger(minutes) && minutes >= 1 && minutes <= 23 * 60 + 59;
+    const locked = childLock?.state === "on";
+    return html`<div class="grid extras">
+      ${alarm
+        ? html`<label class="field">
+              <span class="label">Alarm (min)</span>
+              <input
+                type="number"
+                inputmode="numeric"
+                min="1"
+                max="1439"
+                placeholder=${ends ? "Change" : "Minutes"}
+                .value=${this._alarmMinutes}
+                ?disabled=${this._busy || !isAvailable(alarm)}
+                @input=${(ev: Event) => {
+                  this._alarmMinutes = (ev.target as HTMLInputElement).value;
+                }}
+              />
+            </label>
+            <div class="field">
+              <span class="label">${ends ? `Rings at ${clock(ends, zone)}` : "No alarm set"}</span>
+              ${ends && !this._alarmMinutes
+                ? html`<button class="btn" ?disabled=${this._busy} @click=${() => this._setAlarm(0)}>
+                    ${icon(mdiAlarmOff, 18)} Cancel
+                  </button>`
+                : html`<button class="btn" ?disabled=${this._busy || !validMinutes} @click=${() => this._setAlarm(minutes)}>
+                    ${icon(mdiAlarm, 18)} Set alarm
+                  </button>`}
+            </div>`
+        : nothing}
+      ${childLock
+        ? html`<label class="field">
+            <span class="label">Child lock</span>
+            <button
+              class="btn ${locked ? "on" : ""}"
+              ?disabled=${this._busy || !isAvailable(childLock)}
+              aria-pressed=${locked ? "true" : "false"}
+              @click=${() => this._toggleChildLock()}
+            >
+              ${icon(locked ? mdiLock : mdiLockOpenVariant, 18)} ${locked ? "On" : "Off"}
+            </button>
+          </label>`
+        : nothing}
+    </div>`;
+  }
+
   override render() {
     if (!this.appliance) return nothing;
+    const oven = this.appliance.kind === "oven";
     return html`
+      ${oven ? this._ovenExtras() : nothing}
       ${this.running ? nothing : this._remoteNotice()}
-      ${this.appliance.kind === "oven" ? this._ovenControls() : this._dishwasher()}
+      ${oven ? this._ovenControls() : this._dishwasher()}
       ${this._error ? html`<p class="small red">${this._error}</p>` : nothing}
       ${this._busy ? html`<p class="small muted">Sending…</p>` : nothing}
     `;
@@ -380,6 +470,10 @@ export class HpHomeConnectControls extends LitElement {
         flex-wrap: wrap;
         align-items: center;
         gap: 8px;
+      }
+      .extras {
+        padding-bottom: 10px;
+        border-bottom: 1px solid rgba(56, 225, 255, 0.15);
       }
       .figure {
         font-size: 20px;
