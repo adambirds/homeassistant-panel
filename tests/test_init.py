@@ -93,7 +93,13 @@ async def test_ws_config_fills_missing_keys(
     assert msg["result"]["camera_entity"] is None
     assert msg["result"]["control_entities"] == []
     assert msg["result"]["media_servers"] == [
-        {"id": "q1", "name": "Seedbox", "kind": "qbittorrent", "role": "active"}
+        {
+            "id": "q1",
+            "name": "Seedbox",
+            "kind": "qbittorrent",
+            "role": "active",
+            "web_url": "https://qbit.example.com/",
+        }
     ]
     assert "secret-password" not in str(msg)
 

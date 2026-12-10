@@ -97,6 +97,8 @@ export interface MediaServerInfo {
   name: string;
   kind: MediaKind;
   role: "active" | "archive";
+  /** The server's own web page, if it has one the browser can open. */
+  web_url?: string | null;
 }
 
 export interface MediaRelease {

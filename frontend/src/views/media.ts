@@ -6,6 +6,7 @@ import {
   mdiDownload,
   mdiFilmstrip,
   mdiHarddisk,
+  mdiOpenInNew,
   mdiHistory,
   mdiPause,
   mdiPlay,
@@ -295,6 +296,26 @@ export class HpMediaView extends LitElement {
     </section>`;
   }
 
+  /** Logo links straight to each Sonarr and Radarr. */
+  private _links(servers: MediaServerSummary[]) {
+    const links = servers
+      .filter((server) => server.web_url && server.kind !== "qbittorrent")
+      .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
+    if (links.length === 0) return nothing;
+    return html`<nav class="links" aria-label="Open media apps">
+      ${links.map(
+        (server) => html`<a class="link" href=${server.web_url ?? ""} target="_blank" rel="noopener noreferrer">
+          <img src="https://brands.home-assistant.io/${server.kind}/icon.png" alt="" width="28" height="28" loading="lazy" />
+          <span>
+            <b>${KIND_LABEL[server.kind]}</b>
+            <span class="muted tiny">${server.name}</span>
+          </span>
+          ${icon(mdiOpenInNew, 16)}
+        </a>`,
+      )}
+    </nav>`;
+  }
+
   private _libraries(servers: MediaServerSummary[]) {
     const libraries = servers.filter((server) => server.library);
     if (libraries.length === 0) return nothing;
@@ -332,7 +353,7 @@ export class HpMediaView extends LitElement {
     const films = mergeReleases(servers.filter((s) => s.kind === "radarr").map((s) => s.upcoming ?? []));
     const recent = mergeRecent(servers.map((s) => s.recent ?? []));
     return html`
-      ${this._nowPlaying()}
+      ${this._links(servers)} ${this._nowPlaying()}
       <hp-media-search .hass=${this.hass} .kinds=${searchKinds(servers)}></hp-media-search>
       ${failing.length
         ? html`<section class="panel card warn">
@@ -360,6 +381,40 @@ export class HpMediaView extends LitElement {
     theme,
     views,
     css`
+      .links {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+        gap: 10px;
+      }
+      .link {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        border: 1px solid rgba(56, 225, 255, 0.2);
+        background: rgba(56, 225, 255, 0.05);
+        color: inherit;
+        text-decoration: none;
+      }
+      .link:hover,
+      .link:focus-visible {
+        border-color: rgba(56, 225, 255, 0.55);
+        background: rgba(56, 225, 255, 0.1);
+      }
+      .link img {
+        flex: none;
+        border-radius: 6px;
+      }
+      .link > span {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .link > svg {
+        opacity: 0.6;
+      }
       .grow {
         flex: 1;
         min-width: 0;

@@ -12,6 +12,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
+from urllib.parse import urlsplit, urlunsplit
 
 import aiohttp
 
@@ -99,8 +100,14 @@ class MediaServer:
         )
 
     def public(self) -> Json:
-        """What the browser may know about the server."""
-        return {"id": self.id, "name": self.name, "kind": self.kind, "role": self.role}
+        """What the browser may know about the server (never its keys)."""
+        return {
+            "id": self.id,
+            "name": self.name,
+            "kind": self.kind,
+            "role": self.role,
+            "web_url": web_url(self.url),
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,6 +134,23 @@ class RequestPrefs:
     def profile(self, kind: Kind) -> str:
         """The quality profile name chosen for this server kind, if any."""
         return self.sonarr_profile if kind == "sonarr" else self.radarr_profile
+
+
+def web_url(url: str) -> str | None:
+    """The server's own web page, for linking to; None unless plain http(s).
+
+    Anything typed into the address (user:password@) is dropped so it never
+    reaches the browser.
+    """
+    parsed = urlsplit(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return None
+    host = parsed.hostname
+    if ":" in host:  # IPv6
+        host = f"[{host}]"
+    if parsed.port:
+        host = f"{host}:{parsed.port}"
+    return urlunsplit((parsed.scheme, host, parsed.path.rstrip("/") + "/", "", ""))
 
 
 def _text(value: Any) -> str:

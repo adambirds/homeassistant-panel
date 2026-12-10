@@ -25,6 +25,7 @@ from custom_components.home_panel.media_api import (
     parse_qbittorrent,
     parse_radarr_calendar,
     parse_sonarr_calendar,
+    web_url,
 )
 
 SONARR = MediaServer(
@@ -62,7 +63,21 @@ def test_server_from_options_strips_trailing_slash() -> None:
         "name": "Local",
         "kind": "radarr",
         "role": "active",
+        "web_url": "http://nas:7878/",
     }
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        ("https://box.example:443/sonarr", "https://box.example:443/sonarr/"),
+        ("http://user:secret@nas:8989/", "http://nas:8989/"),
+        ("http://[::1]:7878", "http://[::1]:7878/"),
+        ("ftp://nas", None),
+    ],
+)
+def test_web_url(url: str, expected: str | None) -> None:
+    assert web_url(url) == expected
 
 
 @pytest.mark.parametrize("field", ["kind", "role"])
