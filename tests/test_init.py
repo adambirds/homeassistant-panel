@@ -122,6 +122,24 @@ async def test_ws_media(
     assert "rejected" in server["error"]
 
 
+async def test_ws_media_hides_app_links_from_non_admins(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    aioclient_mock: AiohttpClientMocker,
+    hass_read_only_access_token: str,
+) -> None:
+    aioclient_mock.post(f"{QBIT_URL}/api/v2/auth/login", status=403)
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    await client.send_json_auto_id({"type": "home_panel/config"})
+    config = await client.receive_json()
+    await client.send_json_auto_id({"type": "home_panel/media"})
+    media = await client.receive_json()
+
+    assert [s["web_url"] for s in config["result"]["media_servers"]] == [None]
+    assert [s["web_url"] for s in media["result"]["servers"]] == [None]
+
+
 async def test_ws_radar(
     hass: HomeAssistant,
     entry: MockConfigEntry,

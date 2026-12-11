@@ -73,6 +73,15 @@ def panel_config(
     return config
 
 
+def _for_user(
+    connection: websocket_api.ActiveConnection, servers: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Drop the links straight to each media app for anyone but an admin."""
+    if connection.user is not None and connection.user.is_admin:
+        return servers
+    return [{**server, "web_url": None} for server in servers]
+
+
 @websocket_api.websocket_command({vol.Required("type"): "home_panel/config"})
 @callback
 def ws_config(
@@ -86,9 +95,9 @@ def ws_config(
         connection.send_error(msg["id"], ERR_NOT_SET_UP, "Home Panel is not set up")
         return
     options = dict(entry.options)
-    connection.send_result(
-        msg["id"], panel_config(options, media_servers(hass, options))
-    )
+    config = panel_config(options, media_servers(hass, options))
+    config[CONF_MEDIA_SERVERS] = _for_user(connection, config[CONF_MEDIA_SERVERS])
+    connection.send_result(msg["id"], config)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "home_panel/radar"})
@@ -146,7 +155,7 @@ async def ws_media(
     media = entry.runtime_data.media
     media.sync(media_servers(hass, dict(entry.options)))
     servers = await media.summary()
-    connection.send_result(msg["id"], {"servers": servers})
+    connection.send_result(msg["id"], {"servers": _for_user(connection, servers)})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "home_panel/media/subscribe"})

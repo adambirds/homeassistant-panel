@@ -2560,7 +2560,7 @@ var uH=Object.create;var g4=Object.defineProperty;var vH=Object.getOwnPropertyDe
                 <p class="tiny cyan">${T2(p,this.now,M)}${A?` \xB7 ${Q(p,M)}`:""}</p>
               </div>`})}
           </div>`}
-    </section>`}_links(V){let r=V.filter(o=>o.web_url&&o.kind!=="qbittorrent").sort((o,M)=>o.kind.localeCompare(M.kind)||o.name.localeCompare(M.name));return r.length===0?c:s`<nav class="links" aria-label="Open media apps">
+    </section>`}_links(V){let r=V.filter(o=>o.web_url&&o.kind!=="qbittorrent").sort((o,M)=>o.kind.localeCompare(M.kind)||o.name.localeCompare(M.name));return r.length===0||this.hass.user?.is_admin!==!0?c:s`<nav class="links" aria-label="Open media apps">
       ${r.map(o=>s`<a class="link" href=${o.web_url??""} target="_blank" rel="noopener noreferrer">
           <img src="https://brands.home-assistant.io/${o.kind}/icon.png" alt="" width="28" height="28" loading="lazy" />
           <span>

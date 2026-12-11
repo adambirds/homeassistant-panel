@@ -301,7 +301,8 @@ export class HpMediaView extends LitElement {
     const links = servers
       .filter((server) => server.web_url && server.kind !== "qbittorrent")
       .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
-    if (links.length === 0) return nothing;
+    // Only admins get these: Home Assistant leaves the addresses out for anyone else.
+    if (links.length === 0 || this.hass.user?.is_admin !== true) return nothing;
     return html`<nav class="links" aria-label="Open media apps">
       ${links.map(
         (server) => html`<a class="link" href=${server.web_url ?? ""} target="_blank" rel="noopener noreferrer">
