@@ -1,4 +1,4 @@
-import { mdiAlertOutline, mdiCat, mdiCctv, mdiFoodDrumstick, mdiLock, mdiLockOpenVariant, mdiMinus, mdiMotionSensor, mdiPlay, mdiPlus } from "@mdi/js";
+import { mdiAlertOutline, mdiCat, mdiCctv, mdiFoodDrumstick, mdiLock, mdiLockOpenVariant, mdiMinus, mdiMotionSensor, mdiPlay, mdiPlus, mdiStop } from "@mdi/js";
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
 import { define } from "../lib/define";
@@ -31,6 +31,7 @@ export class HpPetsView extends LitElement {
     _busy: { state: true },
     _error: { state: true },
     _feeds: { state: true },
+    _live: { state: true },
   };
 
   declare hass: HomeAssistant;
@@ -42,6 +43,8 @@ export class HpPetsView extends LitElement {
   declare _busy: boolean;
   declare _error: string | null;
   declare _feeds: Record<string, Feed[]>;
+  /** Playing the live stream rather than refreshing a still. */
+  declare _live: boolean;
 
   private _timer?: number;
   private _historyTimer?: number;
@@ -57,12 +60,13 @@ export class HpPetsView extends LitElement {
     this._busy = false;
     this._error = null;
     this._feeds = {};
+    this._live = false;
   }
 
   override connectedCallback(): void {
     super.connectedCallback();
     this._timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") this._tick += 1;
+      if (document.visibilityState === "visible" && !this._live) this._tick += 1;
     }, SNAPSHOT_MS);
     this._historyTimer = window.setInterval(() => void this._loadFeeds(), HISTORY_REFRESH_MS);
   }
@@ -173,14 +177,15 @@ export class HpPetsView extends LitElement {
           : nothing}
       </div>
       ${camera && isAvailable(camera)
-        ? stream
-          ? html`<div class="camera">
-              <ha-camera-stream .hass=${this.hass} .stateObj=${camera} muted controls allow-exoplayer></ha-camera-stream>
-            </div>`
-          : html`<button class="camera" aria-label="Watch the live view" @click=${() => moreInfo(this, id)}>
-              ${picture ? html`<img src=${`${this.hass.hassUrl(picture)}&t=${this._tick}`} alt="Pet camera" />` : nothing}
-              <span class="live">${icon(mdiPlay, 18)} Watch live</span>
-            </button>`
+        ? html`<div class="camera">
+            ${picture ? html`<img src=${`${this.hass.hassUrl(picture)}&t=${this._tick}`} alt="Pet camera" />` : nothing}
+            ${this._live && stream
+              ? html`<ha-camera-stream .hass=${this.hass} .stateObj=${camera} muted controls allow-exoplayer></ha-camera-stream>
+                  <button class="live" @click=${() => (this._live = false)}>${icon(mdiStop, 18)} Stop</button>`
+              : html`<button class="play" aria-label="Play live video" @click=${() => (stream ? (this._live = true) : moreInfo(this, id))}>
+                  <span class="play-icon">${icon(mdiPlay, 36)}</span>
+                </button>`}
+          </div>`
         : html`<div class="camera"><span class="cam-empty">${icon(mdiCctv, 40)}<span>Camera unavailable</span></span></div>`}
     </section>`;
   }
@@ -302,11 +307,40 @@ export class HpPetsView extends LitElement {
       }
       .camera img,
       .camera ha-camera-stream {
+        position: absolute;
+        inset: 0;
         width: 100%;
         height: 100%;
         object-fit: cover;
       }
+      .play {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        border: 0;
+        background: rgba(4, 8, 15, 0.25);
+        color: #e6f7ff;
+        cursor: pointer;
+      }
+      .play-icon {
+        display: grid;
+        place-items: center;
+        width: 68px;
+        height: 68px;
+        border-radius: 50%;
+        background: rgba(4, 8, 15, 0.7);
+        border: 1px solid rgba(56, 225, 255, 0.6);
+        box-shadow: 0 0 18px rgba(56, 225, 255, 0.35);
+      }
+      .play:hover .play-icon,
+      .play:focus-visible .play-icon {
+        border-color: rgba(56, 225, 255, 0.9);
+      }
       .live {
+        z-index: 1;
+        color: inherit;
+        cursor: pointer;
         position: absolute;
         right: 12px;
         bottom: 12px;
