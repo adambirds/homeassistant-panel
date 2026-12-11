@@ -15,6 +15,19 @@ const HISTORY_REFRESH_MS = 5 * 60_000;
 
 type HistoryResponse = Record<string, { s: string; lu: number }[] | undefined>;
 
+/** Every <video> under a node, looking inside shadow roots (HA's player nests them). */
+function findVideos(root: ParentNode): HTMLVideoElement[] {
+  const found: HTMLVideoElement[] = [];
+  const walk = (node: ParentNode) => {
+    for (const element of Array.from(node.querySelectorAll("*"))) {
+      if (element instanceof HTMLVideoElement) found.push(element);
+      if (element.shadowRoot) walk(element.shadowRoot);
+    }
+  };
+  walk(root);
+  return found;
+}
+
 /** Whether the Pets page has anything to show. */
 export function hasPets(hass: HomeAssistant, config: PanelConfig | undefined): boolean {
   return !!config?.pet_camera_entity || readFeeders(hass).length > 0;
@@ -178,16 +191,43 @@ export class HpPetsView extends LitElement {
       </div>
       ${camera && isAvailable(camera)
         ? html`<div class="camera">
-            ${picture ? html`<img src=${`${this.hass.hassUrl(picture)}&t=${this._tick}`} alt="Pet camera" />` : nothing}
+            ${stream
+              ? html`<ha-camera-stream
+                  class=${this._live ? "" : "behind"}
+                  .hass=${this.hass}
+                  .stateObj=${camera}
+                  muted
+                  controls
+                  allow-exoplayer
+                ></ha-camera-stream>`
+              : nothing}
             ${this._live && stream
-              ? html`<ha-camera-stream .hass=${this.hass} .stateObj=${camera} muted controls allow-exoplayer></ha-camera-stream>
-                  <button class="live" @click=${() => (this._live = false)}>${icon(mdiStop, 18)} Stop</button>`
-              : html`<button class="play" aria-label="Play live video" @click=${() => (stream ? (this._live = true) : moreInfo(this, id))}>
-                  <span class="play-icon">${icon(mdiPlay, 36)}</span>
-                </button>`}
+              ? nothing
+              : html`${picture ? html`<img src=${`${this.hass.hassUrl(picture)}&t=${this._tick}`} alt="Pet camera" />` : nothing}
+                  <button class="play" aria-label="Play live video" @click=${() => (stream ? this._play() : moreInfo(this, id))}>
+                    <span class="play-icon">${icon(mdiPlay, 36)}</span>
+                  </button>`}
+            ${this._live && stream
+              ? html`<button class="live" @click=${() => this._stop()}>${icon(mdiStop, 18)} Stop</button>`
+              : nothing}
           </div>`
         : html`<div class="camera"><span class="cam-empty">${icon(mdiCctv, 40)}<span>Camera unavailable</span></span></div>`}
     </section>`;
+  }
+
+  /** Show HA's player, which has been connecting behind the still, and start it. */
+  private async _play(): Promise<void> {
+    this._live = true;
+    await this.updateComplete;
+    for (const video of findVideos(this.renderRoot)) {
+      video.muted = true;
+      void video.play().catch(() => undefined);
+    }
+  }
+
+  private _stop(): void {
+    for (const video of findVideos(this.renderRoot)) video.pause();
+    this._live = false;
   }
 
   private _feeder(feeder: Feeder) {
@@ -304,6 +344,9 @@ export class HpPetsView extends LitElement {
         place-items: center;
         box-shadow: 0 0 22px rgba(56, 225, 255, 0.14);
         width: 100%;
+      }
+      .camera ha-camera-stream.behind {
+        visibility: hidden;
       }
       .camera img,
       .camera ha-camera-stream {
