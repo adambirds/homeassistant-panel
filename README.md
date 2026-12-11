@@ -35,7 +35,8 @@ Home Assistant sidebar.
   appliance, and starting the oven takes a second tap
 - **Security**: the doorbell camera (tap for the live view), its motion
   switch and volume, a 48-hour timeline of rings and motion, sirens (testing
-  one needs a second tap) and who's home
+  one needs a second tap) and who's home. When the doorbell rings, the
+  camera pops up over whichever page is open
 - **Pets**: a pet camera (live where Home Assistant can stream it) beside each
   pet feeder: today's portions and weight, today's feeds, a portion picker
   and Feed now (second tap to confirm), child lock and any problem the feeder

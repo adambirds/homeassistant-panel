@@ -24,6 +24,7 @@ import { theme } from "./styles";
 import "./views/appliances";
 import "./views/calendar";
 import "./views/cleaning";
+import "./views/doorbell-popup";
 import "./views/climate";
 import "./views/lighting";
 import "./views/media";
@@ -376,6 +377,9 @@ export class HomePanel extends LitElement {
           ${body}
         </main>
       </div>
+      ${this._config
+        ? html`<hp-doorbell-popup .hass=${this.hass} .config=${this._config} @hp-navigate=${this._onNavigate}></hp-doorbell-popup>`
+        : nothing}
     `;
   }
 

@@ -90,3 +90,19 @@ export function polledActivity(rows: HistoryRow[]): Activity[] {
   }
   return found;
 }
+
+/** How long after a ring the panel still treats it as new (covers a slow update). */
+const FRESH_RING_MS = 60_000;
+
+/**
+ * Whether a doorbell event entity's state change is a new ring to announce.
+ * An event entity's state is the time of its last event, so the first value the
+ * panel sees is old news; only a later, recent, different value is a ring.
+ */
+export function isNewRing(previous: string | undefined, current: string | undefined, now: Date): boolean {
+  if (previous === undefined || current === undefined || current === previous) return false;
+  const when = validDate(current);
+  if (!when) return false;
+  const age = now.getTime() - when.getTime();
+  return age >= -FRESH_RING_MS && age <= FRESH_RING_MS;
+}

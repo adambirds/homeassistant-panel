@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { activitySensor, kindOf, lastActivity, mergeActivity, polledActivity } from "../src/lib/doorbell";
+import { activitySensor, kindOf, lastActivity, mergeActivity, polledActivity, isNewRing } from "../src/lib/doorbell";
 import { entity, fakeHass } from "./fixtures";
 
 const ding = entity("event.front_door_ding", "2026-05-26T17:47:54.098+00:00", { event_type: "ding" });
@@ -81,5 +81,22 @@ describe("activity lists", () => {
       ["motion", "2026-12-07T10:00:30.000Z"],
       ["ring", "2026-12-07T10:00:01.000Z"],
     ]);
+  });
+});
+
+describe("isNewRing", () => {
+  const now = new Date("2026-12-11T12:00:00Z");
+  it("ignores the first value seen", () => {
+    expect(isNewRing(undefined, "2026-12-11T11:59:55Z", now)).toBe(false);
+  });
+  it("announces a fresh, changed timestamp", () => {
+    expect(isNewRing("2026-12-10T09:00:00Z", "2026-12-11T11:59:55Z", now)).toBe(true);
+  });
+  it("ignores an unchanged or stale value", () => {
+    expect(isNewRing("2026-12-11T11:59:55Z", "2026-12-11T11:59:55Z", now)).toBe(false);
+    expect(isNewRing("2026-12-10T09:00:00Z", "2026-12-11T10:00:00Z", now)).toBe(false);
+  });
+  it("ignores unavailable", () => {
+    expect(isNewRing("2026-12-10T09:00:00Z", "unavailable", now)).toBe(false);
   });
 });
