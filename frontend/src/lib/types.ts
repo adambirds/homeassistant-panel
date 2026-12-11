@@ -267,4 +267,6 @@ export interface ServersResult {
   grafana_configured: boolean;
   grafana: GrafanaSummary | null;
   grafana_error: string | null;
+  /** The Grafana stack was asleep and is starting up: not a fault. */
+  grafana_waking?: boolean;
 }

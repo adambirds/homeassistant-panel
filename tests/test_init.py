@@ -291,6 +291,7 @@ async def test_ws_servers_without_grafana(
         "grafana_configured": False,
         "grafana": None,
         "grafana_error": None,
+        "grafana_waking": False,
     }
 
 

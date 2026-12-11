@@ -17,7 +17,7 @@ from .const import (
     LIST_OPTIONS,
     SIGNAL_MEDIA_UPDATED,
 )
-from .grafana_api import GrafanaSourceError
+from .grafana_api import GrafanaSourceError, GrafanaWakingError
 from .media_api import MediaServer, MediaSourceError, RequestPrefs
 from .media_discovery import discovered_servers
 from .smartthings_bridge import BridgeError, appliance_status, send_command
@@ -184,9 +184,13 @@ async def ws_servers(
     data = entry.runtime_data
     grafana: dict[str, Any] | None = None
     grafana_error: str | None = None
+    grafana_waking = False
     if data.grafana is not None:
         try:
             grafana = await data.grafana.summary()
+        except GrafanaWakingError as err:
+            grafana_error = str(err)
+            grafana_waking = True
         except GrafanaSourceError as err:
             grafana_error = str(err)
     connection.send_result(
@@ -196,6 +200,7 @@ async def ws_servers(
             "grafana_configured": data.grafana is not None,
             "grafana": grafana,
             "grafana_error": grafana_error,
+            "grafana_waking": grafana_waking,
         },
     )
 

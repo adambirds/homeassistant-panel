@@ -17,6 +17,7 @@ from custom_components.home_panel.grafana_api import (
     GrafanaSettings,
     GrafanaSource,
     GrafanaSourceError,
+    GrafanaWakingError,
     Rows,
     parse_alerts,
     parse_credentials,
@@ -186,7 +187,12 @@ async def test_query_sends_token_and_parses(
 
 @pytest.mark.parametrize(
     ("status", "error"),
-    [(401, GrafanaAuthError), (403, GrafanaAuthError), (502, GrafanaSourceError)],
+    [
+        (401, GrafanaAuthError),
+        (403, GrafanaAuthError),
+        (502, GrafanaSourceError),
+        (503, GrafanaWakingError),
+    ],
 )
 async def test_query_errors(
     hass: HomeAssistant,

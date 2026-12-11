@@ -350,7 +350,9 @@ export class HpServersView extends LitElement {
       ${grafana ? this._hosts(grafana, pings) : nothing}
       ${this._checks(rest, pings.size > 0)}
       ${data.grafana_error
-        ? html`<section class="panel card warn"><p class="small">Grafana: ${data.grafana_error}</p></section>`
+        ? data.grafana_waking
+          ? html`<section class="panel card"><p class="small muted">${data.grafana_error}</p></section>`
+          : html`<section class="panel card warn"><p class="small">Grafana: ${data.grafana_error}</p></section>`
         : nothing}
       ${!data.grafana_configured
         ? html`<section class="panel empty-card">

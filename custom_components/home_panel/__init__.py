@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import timedelta
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -39,12 +40,14 @@ from .const import (
     STATIC_URL,
     WEBCOMPONENT_NAME,
 )
-from .grafana_api import GrafanaSettings, GrafanaSource
+from .grafana_api import GrafanaSettings, GrafanaSource, GrafanaSourceError
 from .media_api import MediaSources
 from .media_webhook import async_configure_servers, async_register
 from .monitor import Check, Monitor
 from .weather_api import WeatherSources
 from .websocket import async_register_commands, media_servers
+
+_LOGGER = logging.getLogger(__name__)
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -119,6 +122,28 @@ async def async_setup_entry(hass: HomeAssistant, entry: HomePanelConfigEntry) ->
             )
         )
         entry.async_create_background_task(hass, _run_checks(), "home_panel_checks")
+    if (grafana := entry.runtime_data.grafana) is not None:
+        # Refresh in the background so the Servers page opens with current
+        # figures, and so a Grafana Cloud stack isn't left idle long enough
+        # to go to sleep.
+        async def _refresh_grafana(_: Any = None) -> None:
+            try:
+                await grafana.summary()
+            except GrafanaSourceError as err:
+                _LOGGER.debug("Grafana refresh failed: %s", err)
+
+        entry.async_on_unload(
+            async_track_time_interval(
+                hass,
+                _refresh_grafana,
+                timedelta(seconds=GRAFANA_CACHE_SECONDS),
+                name="Home Panel Grafana",
+                cancel_on_shutdown=True,
+            )
+        )
+        entry.async_create_background_task(
+            hass, _refresh_grafana(), "home_panel_grafana"
+        )
     entry.runtime_data.media.sync(media_servers(hass, dict(entry.options)))
     hook = async_register(hass, entry)
 

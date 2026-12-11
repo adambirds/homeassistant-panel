@@ -62,6 +62,14 @@ class GrafanaAuthError(GrafanaSourceError):
     """Grafana rejected the token."""
 
 
+class GrafanaWakingError(GrafanaSourceError):
+    """An idle Grafana Cloud stack is starting up (HTTP 503 for a minute or so)."""
+
+    def __init__(self) -> None:
+        """Explain it in the panel's words."""
+        super().__init__("Grafana is waking up; metrics will appear in a minute or two")
+
+
 def _labels(item: Mapping[str, Any]) -> dict[str, str]:
     metric = item.get("metric")
     if not isinstance(metric, Mapping):
@@ -302,6 +310,10 @@ class GrafanaSource:
             ) as response:
                 if response.status in (401, 403):
                     raise GrafanaAuthError("Grafana rejected the token")
+                if response.status == 503:
+                    # Idle Grafana Cloud stacks sleep; the first requests get
+                    # "Loading" or "DatasourceError" while they start again.
+                    raise GrafanaWakingError
                 if response.status >= 400:
                     raise GrafanaSourceError(f"Grafana returned HTTP {response.status}")
                 payload = await response.json(content_type=None)

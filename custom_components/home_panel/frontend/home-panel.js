@@ -4553,7 +4553,7 @@ svg.leaflet-image-layer.leaflet-interactive path {\r
       ${V?this._alerts(V):c}
       ${V?this._hosts(V,o):c}
       ${this._checks(M,o.size>0)}
-      ${e.grafana_error?d`<section class="panel card warn"><p class="small">Grafana: ${e.grafana_error}</p></section>`:c}
+      ${e.grafana_error?e.grafana_waking?d`<section class="panel card"><p class="small muted">${e.grafana_error}</p></section>`:d`<section class="panel card warn"><p class="small">Grafana: ${e.grafana_error}</p></section>`:c}
       ${e.grafana_configured?c:d`<section class="panel empty-card">
             Connect Grafana in Home Panel → Configure → <b>Grafana metrics</b> to see server load, containers, alerts,
             dependencies and Entra credentials.
