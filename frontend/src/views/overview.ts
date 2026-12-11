@@ -12,6 +12,7 @@ import "../components/radar-map";
 import "../components/temperature-chart";
 import type { ChartLine } from "../components/temperature-chart";
 import { activitySensor, lastActivity } from "../lib/doorbell";
+import { feederOffline, readFeeders, reading } from "../lib/pets";
 import { conditionLabel, hourLabel, relativeTime, temperature } from "../lib/format";
 import { icon, weatherIcon } from "../lib/icons";
 import {
@@ -245,6 +246,34 @@ export class HpOverview extends LitElement {
     `;
   }
 
+  /** Today's feeding at a glance; the card opens the Pets page. */
+  private _petCard() {
+    const feeders = readFeeders(this.hass);
+    if (!feeders.length) return nothing;
+    return html`<section class="panel card pets">
+      <button class="pets-open" @click=${() => this._go("pets")}>
+        <div class="row"><h2 class="heading">Pets</h2><span class="spacer"></span><span class="label">Open ›</span></div>
+        ${feeders.map((feeder) => {
+          const portions = reading(feeder.portionsToday) ?? 0;
+          const grams = reading(feeder.weightToday);
+          const fed = portions > 0 && feeder.portionsToday ? relativeTime(feeder.portionsToday.last_changed, this.now) : null;
+          const problem = feeder.problem?.state === "on" || feederOffline(feeder);
+          return html`<div class="events">
+            <div class="tile"><p class="label">${feeder.name}</p><p class="stat">${portions} <span class="muted small">today${grams !== null ? ` · ${grams} g` : ""}</span></p></div>
+            <div class="tile">
+              <p class="label">${problem ? html`<span class="red">Needs a look</span>` : "Last fed"}</p>
+              <p class="stat">${fed ?? "Not yet"}</p>
+            </div>
+          </div>`;
+        })}
+      </button>
+    </section>`;
+  }
+
+  private _go(page: string): void {
+    this.dispatchEvent(new CustomEvent("hp-navigate", { detail: page, bubbles: true, composed: true }));
+  }
+
   private _controlsCard() {
     const controls = this.config.control_entities
       .map((id) => this.hass.states[id])
@@ -341,7 +370,7 @@ export class HpOverview extends LitElement {
     return html`
       <div class="top">
         ${this._weatherCard()} ${this._liveCard(rooms)}
-        <div class="side">${this._doorCard()} ${this._controlsCard()}</div>
+        <div class="side">${this._doorCard()} ${this._petCard()} ${this._controlsCard()}</div>
       </div>
       ${this._roomsCard(rooms)} ${this._mediaCard()}
     `;
@@ -372,6 +401,18 @@ export class HpOverview extends LitElement {
       }
       .weather {
         flex: 1 1 300px;
+      }
+      .pets-open {
+        all: unset;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        cursor: pointer;
+      }
+      .pets-open:focus-visible {
+        outline: 2px solid rgba(56, 225, 255, 0.6);
+        outline-offset: 4px;
+        border-radius: 8px;
       }
       .live {
         flex: 2 1 520px;

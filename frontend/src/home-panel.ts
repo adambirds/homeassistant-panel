@@ -7,6 +7,7 @@ import {
   mdiPlayBoxMultipleOutline,
   mdiRobotVacuum,
   mdiServerNetwork,
+  mdiPaw,
   mdiShieldHomeOutline,
   mdiThermostat,
   mdiViewDashboardOutline,
@@ -27,6 +28,7 @@ import "./views/climate";
 import "./views/lighting";
 import "./views/media";
 import "./views/overview";
+import { hasPets } from "./views/pets";
 import "./views/security";
 import "./views/servers";
 import "./views/system";
@@ -39,6 +41,7 @@ type Page =
   | "climate"
   | "appliances"
   | "security"
+  | "pets"
   | "cleaning"
   | "media"
   | "calendar"
@@ -59,6 +62,7 @@ const PAGES: PageInfo[] = [
   { id: "climate", label: "Climate", icon: mdiThermostat },
   { id: "appliances", label: "Appliances", icon: mdiWashingMachine },
   { id: "security", label: "Security", icon: mdiShieldHomeOutline },
+  { id: "pets", label: "Pets", icon: mdiPaw },
   { id: "cleaning", label: "Cleaning", icon: mdiRobotVacuum },
   { id: "media", label: "Media", icon: mdiPlayBoxMultipleOutline },
   { id: "calendar", label: "Calendar", icon: mdiCalendarMonth },
@@ -209,7 +213,8 @@ export class HomePanel extends LitElement {
 
   private _pages(): PageInfo[] {
     const admin = this.hass?.user?.is_admin === true;
-    return PAGES.filter((page) => !page.admin || admin);
+    const pets = !!this.hass && hasPets(this.hass, this._config);
+    return PAGES.filter((page) => (!page.admin || admin) && (page.id !== "pets" || pets));
   }
 
   private _go(page: Page): void {
@@ -309,6 +314,8 @@ export class HomePanel extends LitElement {
         return html`<hp-appliances-view .hass=${hass} .config=${config} .now=${this._now}></hp-appliances-view>`;
       case "security":
         return html`<hp-security-view .hass=${hass} .config=${config} .now=${this._now}></hp-security-view>`;
+      case "pets":
+        return html`<hp-pets-view .hass=${hass} .config=${config} .now=${this._now}></hp-pets-view>`;
       case "cleaning":
         return html`<hp-cleaning-view .hass=${hass}></hp-cleaning-view>`;
       case "media":

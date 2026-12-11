@@ -36,6 +36,13 @@ Home Assistant sidebar.
 - **Security**: the doorbell camera (tap for the live view), its motion
   switch and volume, a 48-hour timeline of rings and motion, sirens (testing
   one needs a second tap) and who's home
+- **Pets**: a pet camera (live where Home Assistant can stream it) beside each
+  pet feeder: today's portions and weight, today's feeds, a portion picker
+  and Feed now (second tap to confirm), child lock and any problem the feeder
+  reports. Feeders are found automatically (the Aqara pet feeder through
+  ZHA, or anything with the same entities); the camera is a panel setting.
+  The page only appears when there is something to show, and the overview
+  gets a summary card
 - **Cleaning**: each robot vacuum's status, battery and Wi-Fi, with start,
   pause, stop, dock and find, suction power, one-tap room cleans and the
   floor plan. Works with any vacuum integration; room buttons and the floor

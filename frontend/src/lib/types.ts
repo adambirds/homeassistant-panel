@@ -83,6 +83,7 @@ export interface PanelConfig {
   camera_entity: string | null;
   doorbell_entity: string | null;
   motion_entity: string | null;
+  pet_camera_entity: string | null;
   heater_entities: string[];
   control_entities: string[];
   status_entities: string[];

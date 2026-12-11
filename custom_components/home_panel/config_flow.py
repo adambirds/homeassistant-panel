@@ -39,6 +39,7 @@ from .const import (
     CONF_MEDIA_SERVERS,
     CONF_MOTION_ENTITY,
     CONF_OUTDOOR_TEMPERATURE_ENTITY,
+    CONF_PET_CAMERA_ENTITY,
     CONF_STATUS_ENTITIES,
     CONF_WEATHER_ENTITY,
     DOMAIN,
@@ -106,6 +107,7 @@ def options_schema(defaults: dict[str, Any]) -> vol.Schema:
             _key(CONF_MOTION_ENTITY, defaults): _selector(
                 domain=["event", "binary_sensor"]
             ),
+            _key(CONF_PET_CAMERA_ENTITY, defaults): _selector(domain="camera"),
             _key(CONF_HEATER_ENTITIES, defaults): _selector(
                 domain=["climate", "switch"], multiple=True
             ),

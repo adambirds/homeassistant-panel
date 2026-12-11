@@ -15,6 +15,7 @@ CONF_OUTDOOR_TEMPERATURE_ENTITY: Final = "outdoor_temperature_entity"
 CONF_CAMERA_ENTITY: Final = "camera_entity"
 CONF_DOORBELL_ENTITY: Final = "doorbell_entity"
 CONF_MOTION_ENTITY: Final = "motion_entity"
+CONF_PET_CAMERA_ENTITY: Final = "pet_camera_entity"
 CONF_HEATER_ENTITIES: Final = "heater_entities"
 CONF_CONTROL_ENTITIES: Final = "control_entities"
 CONF_STATUS_ENTITIES: Final = "status_entities"
@@ -32,6 +33,7 @@ ENTITY_OPTIONS: Final = (
     CONF_CAMERA_ENTITY,
     CONF_DOORBELL_ENTITY,
     CONF_MOTION_ENTITY,
+    CONF_PET_CAMERA_ENTITY,
 )
 LIST_OPTIONS: Final = (
     CONF_HEATER_ENTITIES,
