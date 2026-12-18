@@ -68,6 +68,11 @@ Home Assistant sidebar.
   response times and 24-hour uptime, plus, from Grafana, each server's CPU,
   memory, disk, containers and apps, firing alerts, open dependency security
   fixes and upgrades, and Entra credentials by days left
+- **Automations** (admins only): every automation with when it last ran,
+  what its last trigger did, and its next run. Next runs are worked out from
+  each automation's time, sun and time pattern triggers. Problems lists
+  automations that didn't load, whose last run failed or was skipped, or
+  that missed a scheduled run. Tap one for its traces and on/off switch
 - **System** (admins only): pending updates, backups, devices that are
   offline, battery levels and the internet connection
 

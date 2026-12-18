@@ -8,6 +8,7 @@ import {
   mdiRobotVacuum,
   mdiServerNetwork,
   mdiPaw,
+  mdiRobotOutline,
   mdiShieldHomeOutline,
   mdiThermostat,
   mdiViewDashboardOutline,
@@ -22,6 +23,7 @@ import { icon } from "./lib/icons";
 import type { Forecast, HassEntity, HomeAssistant, Nowcast, PanelConfig, Unsubscribe } from "./lib/types";
 import { theme } from "./styles";
 import "./views/appliances";
+import "./views/automations";
 import "./views/calendar";
 import "./views/cleaning";
 import "./views/doorbell-popup";
@@ -48,6 +50,7 @@ type Page =
   | "calendar"
   | "weather"
   | "servers"
+  | "automations"
   | "system";
 
 interface PageInfo {
@@ -69,6 +72,7 @@ const PAGES: PageInfo[] = [
   { id: "calendar", label: "Calendar", icon: mdiCalendarMonth },
   { id: "weather", label: "Weather", icon: mdiWeatherPartlyRainy },
   { id: "servers", label: "Servers", icon: mdiServerNetwork, admin: true },
+  { id: "automations", label: "Automations", icon: mdiRobotOutline, admin: true },
   { id: "system", label: "System", icon: mdiCogOutline, admin: true },
 ];
 const PAGE_KEY = "home-panel:page";
@@ -325,6 +329,8 @@ export class HomePanel extends LitElement {
         return html`<hp-calendar-view .hass=${hass} .config=${config} .now=${this._now}></hp-calendar-view>`;
       case "servers":
         return html`<hp-servers-view .hass=${hass} .now=${this._now}></hp-servers-view>`;
+      case "automations":
+        return html`<hp-automations-view .hass=${hass} .now=${this._now}></hp-automations-view>`;
       case "system":
         return html`<hp-system-view .hass=${hass} .now=${this._now}></hp-system-view>`;
       case "weather":
