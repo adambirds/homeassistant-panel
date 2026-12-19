@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { dailyEnergy, energySensors, totalsBySensor } from "../src/lib/energy";
-import { batteries, bitsPerSecond, internet, offlineDevices, pendingUpdates } from "../src/lib/system";
+import { batteries, bitsPerSecond, internet, offlineDevices, pendingUpdates, pingMs } from "../src/lib/system";
 import { bitrate } from "../src/lib/format";
 import { entity, fakeHass } from "./fixtures";
 
@@ -58,6 +58,9 @@ describe("internet", () => {
       entity("sensor.router_upload_speed", "20", { device_class: "data_rate", unit_of_measurement: "KiB/s" }),
       entity("sensor.qbittorrent_download_speed", "0.0", { device_class: "data_rate", unit_of_measurement: "MB/s" }),
       entity("sensor.qbittorrent_upload_speed", "0.0", { device_class: "data_rate", unit_of_measurement: "MB/s" }),
+      entity("sensor.speedtest_download", "72.4", { device_class: "data_rate", unit_of_measurement: "Mbit/s" }),
+      entity("sensor.speedtest_upload", "18.1", { device_class: "data_rate", unit_of_measurement: "Mbit/s" }),
+      entity("sensor.speedtest_ping", "14", { device_class: "duration", unit_of_measurement: "ms" }),
     ],
     entities: {
       "binary_sensor.router_wan_status": { entity_id: "binary_sensor.router_wan_status", device_id: "router" },
@@ -65,6 +68,9 @@ describe("internet", () => {
       "sensor.router_upload_speed": { entity_id: "sensor.router_upload_speed", device_id: "router" },
       "sensor.qbittorrent_download_speed": { entity_id: "sensor.qbittorrent_download_speed", device_id: "qbt" },
       "sensor.qbittorrent_upload_speed": { entity_id: "sensor.qbittorrent_upload_speed", device_id: "qbt" },
+      "sensor.speedtest_download": { entity_id: "sensor.speedtest_download", device_id: "st", platform: "speedtestdotnet" },
+      "sensor.speedtest_upload": { entity_id: "sensor.speedtest_upload", device_id: "st", platform: "speedtestdotnet" },
+      "sensor.speedtest_ping": { entity_id: "sensor.speedtest_ping", device_id: "st", platform: "speedtestdotnet" },
     },
   });
 
@@ -73,6 +79,17 @@ describe("internet", () => {
     expect(found.wan?.entity_id).toBe("binary_sensor.router_wan_status");
     expect(found.download?.entity_id).toBe("sensor.router_download_speed");
     expect(found.upload?.entity_id).toBe("sensor.router_upload_speed");
+  });
+
+  it("finds the Speedtest.net line speed separately", () => {
+    const { test } = internet(hass);
+    expect(test?.download?.entity_id).toBe("sensor.speedtest_download");
+    expect(test?.upload?.entity_id).toBe("sensor.speedtest_upload");
+    expect(test?.ping?.entity_id).toBe("sensor.speedtest_ping");
+    expect(bitrate(bitsPerSecond(test?.download)!)).toBe("72.4 Mbps");
+    expect(pingMs(test?.ping)).toBe(14);
+    expect(pingMs(entity("sensor.speedtest_ping", "1800000"))).toBeNull();
+    expect(pingMs(entity("sensor.speedtest_ping", "unknown"))).toBeNull();
   });
 
   it("converts speeds to bits per second and formats them as Mbps", () => {

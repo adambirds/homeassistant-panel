@@ -74,12 +74,13 @@ Home Assistant sidebar.
   automations that didn't load, whose last run failed or was skipped, or
   that missed a scheduled run. Tap one for its traces and on/off switch
 - **System** (admins only): pending updates, backups, devices that are
-  offline, battery levels and the internet connection
+  offline, battery levels and the internet connection: line speed from
+  the Speedtest.net integration, if set up, and the router's live traffic
 
 Most of the panel finds things by itself: appliances are devices that report
 an operation or machine state, light scenes are `select` entities ending in
 `_scene` in the room's area, and the System page reads update, backup,
-battery and router entities.
+battery, router and Speedtest.net entities.
 
 Rooms come from your Home Assistant **areas** and **floors**. A room shows a
 temperature and humidity when its area has those sensors set (Settings → Areas

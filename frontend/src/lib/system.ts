@@ -96,8 +96,19 @@ export function bitsPerSecond(entity: HassEntity | undefined): number | null {
 
 export interface Internet {
   wan?: HassEntity;
+  /** Traffic through the router right now. */
   download?: HassEntity;
   upload?: HassEntity;
+  /** The line's capacity from the last Speedtest.net run. */
+  test?: { download?: HassEntity; upload?: HassEntity; ping?: HassEntity };
+}
+
+/** The Speedtest.net integration's download, upload and ping sensors. */
+function speedTest(hass: HomeAssistant, states: HassEntity[]): Internet["test"] {
+  const mine = states.filter((entity) => hass.entities[entity.entity_id]?.platform === "speedtestdotnet");
+  if (mine.length === 0) return undefined;
+  const find = (word: string) => mine.find((entity) => entity.entity_id.includes(word));
+  return { download: find("download"), upload: find("upload"), ping: find("ping") };
 }
 
 /**
@@ -108,8 +119,9 @@ export interface Internet {
 export function internet(hass: HomeAssistant): Internet {
   const states = Object.values(hass.states).filter((entity): entity is HassEntity => entity !== undefined);
   const wan = states.find((entity) => domainOf(entity.entity_id) === "binary_sensor" && entity.entity_id.includes("wan_status"));
+  const test = speedTest(hass, states);
   const routerId = wan ? hass.entities[wan.entity_id]?.device_id : undefined;
-  if (!routerId) return { wan };
+  if (!routerId) return { wan, test };
   const rates = states.filter(
     (entity) =>
       domainOf(entity.entity_id) === "sensor" &&
@@ -117,5 +129,15 @@ export function internet(hass: HomeAssistant): Internet {
       hass.entities[entity.entity_id]?.device_id === routerId,
   );
   const find = (word: string) => rates.find((entity) => entity.entity_id.includes(word));
-  return { wan, download: find("download"), upload: find("upload") };
+  return { wan, download: find("download"), upload: find("upload"), test };
+}
+
+/**
+ * A ping sensor's value in whole milliseconds, or null when unknown. The
+ * speedtest library reports a placeholder (30 minutes) when it can't measure
+ * latency, so anything over 10 seconds counts as unknown.
+ */
+export function pingMs(entity: HassEntity | undefined): number | null {
+  const value = entity ? Number.parseFloat(entity.state) : Number.NaN;
+  return Number.isFinite(value) && value >= 0 && value <= 10_000 ? Math.round(value) : null;
 }

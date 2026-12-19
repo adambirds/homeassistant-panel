@@ -12,7 +12,7 @@ import { LitElement, css, html, nothing } from "lit";
 import { attr, friendlyName, isAvailable, moreInfo } from "../lib/entities";
 import { bitrate, clock, dayHeading, relativeTime } from "../lib/format";
 import { icon } from "../lib/icons";
-import { LOW_BATTERY, batteries, bitsPerSecond, internet, offlineDevices, pendingUpdates } from "../lib/system";
+import { LOW_BATTERY, batteries, bitsPerSecond, internet, offlineDevices, pingMs, pendingUpdates } from "../lib/system";
 import type { HassEntity, HomeAssistant } from "../lib/types";
 import { theme, views } from "../styles";
 import { define } from "../lib/define";
@@ -93,8 +93,8 @@ export class HpSystemView extends LitElement {
   }
 
   private _network() {
-    const { wan, download, upload } = internet(this.hass);
-    if (!wan && !download && !upload) return nothing;
+    const { wan, download, upload, test } = internet(this.hass);
+    if (!wan && !download && !upload && !test) return nothing;
     const online = wan?.state === "on";
     const tile = (label: string, entity: HassEntity | undefined) => {
       if (!entity) return nothing;
@@ -104,6 +104,8 @@ export class HpSystemView extends LitElement {
         <p class="stat">${bits === null ? "–" : bitrate(bits)}</p>
       </button>`;
     };
+    const ping = test?.ping;
+    const tested = test?.download && isAvailable(test.download) ? test.download.last_updated : null;
     return html`<section class="panel card">
       <div class="row">
         <span class=${online ? "green" : "red"}>${icon(mdiRouterWireless, 24)}</span>
@@ -111,8 +113,21 @@ export class HpSystemView extends LitElement {
         <span class="spacer"></span>
         ${wan ? html`<span class="chip ${online ? "good" : "bad"}">${online ? "Connected" : "Down"}</span>` : nothing}
       </div>
+      ${test
+        ? html`<p class="muted small">Line speed${tested ? html` · tested ${relativeTime(tested, this.now)}` : nothing}</p>
+            <div class="facts">
+              ${tile("Download", test.download)} ${tile("Upload", test.upload)}
+              ${ping
+                ? html`<button class="tile link" @click=${() => moreInfo(this, ping.entity_id)}>
+                    <p class="label">Ping</p>
+                    <p class="stat">${pingMs(ping) === null ? "–" : `${pingMs(ping)} ms`}</p>
+                  </button>`
+                : nothing}
+            </div>`
+        : nothing}
       ${download || upload
-        ? html`<div class="facts">${tile("Download", download)} ${tile("Upload", upload)}</div>`
+        ? html`<p class="muted small">In use now</p>
+            <div class="facts">${tile("Download", download)} ${tile("Upload", upload)}</div>`
         : nothing}
     </section>`;
   }
