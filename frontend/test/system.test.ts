@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { dailyEnergy, energySensors, totalsBySensor } from "../src/lib/energy";
-import { batteries, offlineDevices, pendingUpdates } from "../src/lib/system";
+import { batteries, bitsPerSecond, internet, offlineDevices, pendingUpdates } from "../src/lib/system";
+import { bitrate } from "../src/lib/format";
 import { entity, fakeHass } from "./fixtures";
 
 describe("system", () => {
@@ -46,6 +47,41 @@ describe("system", () => {
 
   it("lists pending updates", () => {
     expect(pendingUpdates(hass).map((u) => u.entity_id)).toEqual(["update.core"]);
+  });
+});
+
+describe("internet", () => {
+  const hass = fakeHass({
+    stateList: [
+      entity("binary_sensor.router_wan_status", "on"),
+      entity("sensor.router_download_speed", "1536", { device_class: "data_rate", unit_of_measurement: "KiB/s" }),
+      entity("sensor.router_upload_speed", "20", { device_class: "data_rate", unit_of_measurement: "KiB/s" }),
+      entity("sensor.qbittorrent_download_speed", "0.0", { device_class: "data_rate", unit_of_measurement: "MB/s" }),
+      entity("sensor.qbittorrent_upload_speed", "0.0", { device_class: "data_rate", unit_of_measurement: "MB/s" }),
+    ],
+    entities: {
+      "binary_sensor.router_wan_status": { entity_id: "binary_sensor.router_wan_status", device_id: "router" },
+      "sensor.router_download_speed": { entity_id: "sensor.router_download_speed", device_id: "router" },
+      "sensor.router_upload_speed": { entity_id: "sensor.router_upload_speed", device_id: "router" },
+      "sensor.qbittorrent_download_speed": { entity_id: "sensor.qbittorrent_download_speed", device_id: "qbt" },
+      "sensor.qbittorrent_upload_speed": { entity_id: "sensor.qbittorrent_upload_speed", device_id: "qbt" },
+    },
+  });
+
+  it("uses only the router's own speed sensors", () => {
+    const found = internet(hass);
+    expect(found.wan?.entity_id).toBe("binary_sensor.router_wan_status");
+    expect(found.download?.entity_id).toBe("sensor.router_download_speed");
+    expect(found.upload?.entity_id).toBe("sensor.router_upload_speed");
+  });
+
+  it("converts speeds to bits per second and formats them as Mbps", () => {
+    const down = bitsPerSecond(internet(hass).download);
+    expect(down).toBe(1536 * 1024 * 8);
+    expect(bitrate(down!)).toBe("12.6 Mbps");
+    expect(bitrate(163_840)).toBe("164 kbps");
+    expect(bitsPerSecond(entity("sensor.x", "5", { unit_of_measurement: "Mbit/s" }))).toBe(5e6);
+    expect(bitsPerSecond(entity("sensor.x", "unavailable", { unit_of_measurement: "Mbit/s" }))).toBeNull();
   });
 });
 

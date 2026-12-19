@@ -92,6 +92,15 @@ export function speed(bytesPerSecond: number): string {
   return `${bytes(bytesPerSecond)}/s`;
 }
 
+/** 12_500_000 → "12.5 Mbps". Network speeds are quoted in decimal bits. */
+export function bitrate(bitsPerSecond: number): string {
+  if (!Number.isFinite(bitsPerSecond) || bitsPerSecond <= 0) return "0 bps";
+  const units = ["bps", "kbps", "Mbps", "Gbps"];
+  const power = Math.min(units.length - 1, Math.floor(Math.log10(bitsPerSecond) / 3));
+  const scaled = bitsPerSecond / 1000 ** power;
+  return `${scaled.toFixed(power === 0 || scaled >= 100 ? 0 : 1)} ${units[power]}`;
+}
+
 /** 3725 → "1 h 2 min". */
 export function duration(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 60) return "under a minute";

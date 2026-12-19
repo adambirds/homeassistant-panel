@@ -9,10 +9,10 @@ import {
 } from "@mdi/js";
 import { LitElement, css, html, nothing } from "lit";
 
-import { attr, domainOf, friendlyName, isAvailable, moreInfo } from "../lib/entities";
-import { clock, dayHeading, relativeTime, speed } from "../lib/format";
+import { attr, friendlyName, isAvailable, moreInfo } from "../lib/entities";
+import { bitrate, clock, dayHeading, relativeTime } from "../lib/format";
 import { icon } from "../lib/icons";
-import { LOW_BATTERY, batteries, offlineDevices, pendingUpdates } from "../lib/system";
+import { LOW_BATTERY, batteries, bitsPerSecond, internet, offlineDevices, pendingUpdates } from "../lib/system";
 import type { HassEntity, HomeAssistant } from "../lib/types";
 import { theme, views } from "../styles";
 import { define } from "../lib/define";
@@ -93,20 +93,16 @@ export class HpSystemView extends LitElement {
   }
 
   private _network() {
-    const wan = Object.values(this.hass.states).find(
-      (entity) => entity !== undefined && domainOf(entity.entity_id) === "binary_sensor" && entity.entity_id.includes("wan_status"),
-    );
-    const rates = Object.values(this.hass.states).filter(
-      (entity): entity is HassEntity =>
-        entity !== undefined && attr<string>(entity, "device_class") === "data_rate" && domainOf(entity.entity_id) === "sensor",
-    );
-    if (!wan && rates.length === 0) return nothing;
+    const { wan, download, upload } = internet(this.hass);
+    if (!wan && !download && !upload) return nothing;
     const online = wan?.state === "on";
-    const toBytes = (entity: HassEntity): number => {
-      const value = Number.parseFloat(entity.state);
-      const unit = attr<string>(entity, "unit_of_measurement") ?? "";
-      const scale: Record<string, number> = { "B/s": 1, "KiB/s": 1024, "kB/s": 1000, "MiB/s": 1024 ** 2, "MB/s": 1000 ** 2 };
-      return Number.isFinite(value) ? value * (scale[unit] ?? 1) : 0;
+    const tile = (label: string, entity: HassEntity | undefined) => {
+      if (!entity) return nothing;
+      const bits = isAvailable(entity) ? bitsPerSecond(entity) : null;
+      return html`<button class="tile link" @click=${() => moreInfo(this, entity.entity_id)}>
+        <p class="label">${label}</p>
+        <p class="stat">${bits === null ? "–" : bitrate(bits)}</p>
+      </button>`;
     };
     return html`<section class="panel card">
       <div class="row">
@@ -115,14 +111,9 @@ export class HpSystemView extends LitElement {
         <span class="spacer"></span>
         ${wan ? html`<span class="chip ${online ? "good" : "bad"}">${online ? "Connected" : "Down"}</span>` : nothing}
       </div>
-      <div class="facts">
-        ${rates.map(
-          (rate) => html`<div class="tile">
-            <p class="label">${friendlyName(rate).replace(/^.*?(download|upload)/i, "$1")}</p>
-            <p class="stat">${isAvailable(rate) ? speed(toBytes(rate)) : "–"}</p>
-          </div>`,
-        )}
-      </div>
+      ${download || upload
+        ? html`<div class="facts">${tile("Download", download)} ${tile("Upload", upload)}</div>`
+        : nothing}
     </section>`;
   }
 

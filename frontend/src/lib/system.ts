@@ -70,3 +70,52 @@ export function pendingUpdates(hass: HomeAssistant): HassEntity[] {
     )
     .sort((a, b) => friendlyName(a).localeCompare(friendlyName(b)));
 }
+
+/** Bits per second for each data-rate unit Home Assistant uses. */
+const BITS_PER_UNIT: Record<string, number> = {
+  "bit/s": 1,
+  "kbit/s": 1e3,
+  "Mbit/s": 1e6,
+  "Gbit/s": 1e9,
+  "B/s": 8,
+  "kB/s": 8e3,
+  "MB/s": 8e6,
+  "GB/s": 8e9,
+  "KiB/s": 8 * 1024,
+  "MiB/s": 8 * 1024 ** 2,
+  "GiB/s": 8 * 1024 ** 3,
+};
+
+/** A data-rate sensor's value in bits per second, or null when unknown. */
+export function bitsPerSecond(entity: HassEntity | undefined): number | null {
+  if (!entity) return null;
+  const value = Number.parseFloat(entity.state);
+  const scale = BITS_PER_UNIT[attr<string>(entity, "unit_of_measurement") ?? ""];
+  return Number.isFinite(value) && scale !== undefined ? value * scale : null;
+}
+
+export interface Internet {
+  wan?: HassEntity;
+  download?: HassEntity;
+  upload?: HassEntity;
+}
+
+/**
+ * The router's WAN status and its download and upload speeds. Only sensors on
+ * the router's own device count, so other data-rate sensors (qBittorrent and
+ * the like) never show up as internet speeds.
+ */
+export function internet(hass: HomeAssistant): Internet {
+  const states = Object.values(hass.states).filter((entity): entity is HassEntity => entity !== undefined);
+  const wan = states.find((entity) => domainOf(entity.entity_id) === "binary_sensor" && entity.entity_id.includes("wan_status"));
+  const routerId = wan ? hass.entities[wan.entity_id]?.device_id : undefined;
+  if (!routerId) return { wan };
+  const rates = states.filter(
+    (entity) =>
+      domainOf(entity.entity_id) === "sensor" &&
+      attr<string>(entity, "device_class") === "data_rate" &&
+      hass.entities[entity.entity_id]?.device_id === routerId,
+  );
+  const find = (word: string) => rates.find((entity) => entity.entity_id.includes(word));
+  return { wan, download: find("download"), upload: find("upload") };
+}
