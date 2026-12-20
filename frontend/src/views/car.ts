@@ -1,20 +1,15 @@
 import {
-  mdiAlertOutline,
   mdiCarDoor,
   mdiCarInfo,
   mdiCarWindshieldOutline,
-  mdiCheckCircleOutline,
+  mdiClipboardPulseOutline,
   mdiEngine,
-  mdiFan,
   mdiGasStation,
   mdiLock,
   mdiLockOpenVariant,
   mdiMapMarkerOutline,
-  mdiMinus,
-  mdiPlus,
   mdiRefresh,
   mdiSpeedometer,
-  mdiStop,
 } from "@mdi/js";
 import { LitElement, css, html, nothing } from "lit";
 
@@ -22,7 +17,6 @@ import "../components/car-diagram";
 import "../components/car-map";
 import {
   type Car,
-  activeWarnings,
   carCallouts,
   lockState,
   miles,
@@ -33,14 +27,13 @@ import {
   whereabouts,
 } from "../lib/car";
 import { define } from "../lib/define";
-import { attr, isAvailable, moreInfo } from "../lib/entities";
+import { isAvailable, moreInfo } from "../lib/entities";
 import { relativeTime } from "../lib/format";
 import { icon } from "../lib/icons";
 import type { HomeAssistant } from "../lib/types";
 import { theme, views } from "../styles";
 
 const CONFIRM_MS = 4_000;
-const DEFAULT_CLIMATE = 21;
 
 function round(n: number | null): string {
   return n === null ? "–" : Math.round(n).toLocaleString("en-GB");
@@ -54,7 +47,6 @@ export class HpCarView extends LitElement {
     _busy: { state: true },
     _message: { state: true },
     _error: { state: true },
-    _target: { state: true },
   };
 
   declare hass: HomeAssistant;
@@ -64,7 +56,6 @@ export class HpCarView extends LitElement {
   declare _busy: boolean;
   declare _message: string | null;
   declare _error: string | null;
-  declare _target: number | null;
 
   private _confirmTimer?: number;
 
@@ -75,7 +66,6 @@ export class HpCarView extends LitElement {
     this._busy = false;
     this._message = null;
     this._error = null;
-    this._target = null;
   }
 
   override disconnectedCallback(): void {
@@ -140,33 +130,6 @@ export class HpCarView extends LitElement {
       () => this.hass.callService("button", "press", {}, { entity_id: button.entity_id }),
       "Asked the car to close its windows.",
       "The car didn't close its windows",
-    );
-  }
-
-  private _climateTarget(car: Car): number {
-    if (this._target !== null) return this._target;
-    const set = attr<number>(car.climate, "temperature");
-    return typeof set === "number" ? set : DEFAULT_CLIMATE;
-  }
-
-  private _stepTarget(car: Car, delta: number): void {
-    const min = attr<number>(car.climate, "min_temp") ?? 14;
-    const max = attr<number>(car.climate, "max_temp") ?? 30;
-    this._target = Math.min(max, Math.max(min, this._climateTarget(car) + delta));
-  }
-
-  private _climate(car: Car, start: boolean): void {
-    const climate = car.climate;
-    if (!climate) return;
-    if (start && !this._armed(`${car.deviceId}:climate`)) return;
-    const temperature = this._climateTarget(car);
-    void this._run(
-      () =>
-        start
-          ? this.hass.callService("climate", "set_temperature", { temperature, hvac_mode: "auto" }, { entity_id: climate.entity_id })
-          : this.hass.callService("climate", "set_hvac_mode", { hvac_mode: "off" }, { entity_id: climate.entity_id }),
-      start ? `Climate start sent at ${temperature} °C.` : "Climate stop sent.",
-      start ? "The car didn't start the climate" : "The car didn't stop the climate",
     );
   }
 
@@ -284,36 +247,6 @@ export class HpCarView extends LitElement {
     </section>`;
   }
 
-  private _health(car: Car) {
-    const warnings = activeWarnings(car);
-    const battery = value(car.battery12v);
-    return html`<section class="panel card">
-      <div class="row">
-        <span class=${warnings.length ? "red" : "green"}>${icon(warnings.length ? mdiAlertOutline : mdiCheckCircleOutline, 24)}</span>
-        <h2 class="heading">Health</h2>
-        <span class="spacer"></span>
-        <span class="chip ${warnings.length ? "bad" : "good"}">${warnings.length ? `${warnings.length} warning${warnings.length === 1 ? "" : "s"}` : "All good"}</span>
-      </div>
-      ${warnings.length
-        ? html`<div class="list">
-            ${warnings.map(
-              (warning) => html`<button class="item link" @click=${() => moreInfo(this, warning.entity.entity_id)}>
-                <span class="red">${icon(mdiAlertOutline, 18)}</span>
-                <span class="grow">${warning.label}</span>
-                <span class="muted tiny">since ${relativeTime(warning.entity.last_changed, this.now)}</span>
-              </button>`,
-            )}
-          </div>`
-        : html`<p class="empty">No warnings from the car.</p>`}
-      ${battery !== null
-        ? html`<div class="tile">
-            <div class="row"><span class="label grow">12V battery</span><b class=${battery < 50 ? "red" : ""}>${Math.round(battery)} %</b></div>
-            <div class="meter ${battery < 50 ? "bad" : battery < 70 ? "warm" : ""}"><div style="width:${battery}%"></div></div>
-          </div>`
-        : nothing}
-    </section>`;
-  }
-
   private _economy(car: Car) {
     const rows: [string, typeof car.economyTotal][] = [
       ["Last drive", car.economyDrive],
@@ -341,32 +274,33 @@ export class HpCarView extends LitElement {
     </section>`;
   }
 
-  private _climateCard(car: Car) {
-    const climate = car.climate;
-    if (!climate) return nothing;
-    const on = isAvailable(climate) && climate.state !== "off";
-    const target = this._climateTarget(car);
-    const confirming = this._confirm === `${car.deviceId}:climate`;
+  private _diagnostics(car: Car) {
+    if (!car.diagnostics.length) return nothing;
+    const issues = car.diagnostics.flatMap((group) => group.rows).filter((row) => row.status === "warn").length;
     return html`<section class="panel card">
       <div class="row">
-        <span class=${on ? "cyan" : "muted"}>${icon(mdiFan, 24)}</span>
-        <h2 class="heading">Climate</h2>
+        <span class=${issues ? "red" : "green"}>${icon(mdiClipboardPulseOutline, 24)}</span>
+        <h2 class="heading">Diagnostics</h2>
         <span class="spacer"></span>
-        <span class="chip ${on ? "on" : ""}">${on ? "Running" : "Off"}</span>
+        <span class="chip ${issues ? "bad" : "good"}">${issues ? `${issues} to check` : "All OK"}</span>
       </div>
-      <div class="climate-row">
-        <div class="stepper" role="group" aria-label="Cabin temperature">
-          <button class="btn round" aria-label="Cooler" ?disabled=${this._busy} @click=${() => this._stepTarget(car, -0.5)}>${icon(mdiMinus, 18)}</button>
-          <span class="display figure">${target.toFixed(1)} °C</span>
-          <button class="btn round" aria-label="Warmer" ?disabled=${this._busy} @click=${() => this._stepTarget(car, 0.5)}>${icon(mdiPlus, 18)}</button>
-        </div>
-        ${on
-          ? html`<button class="btn danger" ?disabled=${this._busy} @click=${() => this._climate(car, false)}>${icon(mdiStop, 18)} Stop</button>`
-          : html`<button class="btn warm ${confirming ? "on" : ""}" ?disabled=${this._busy || !isAvailable(climate)} @click=${() => this._climate(car, true)}>
-              ${icon(mdiFan, 18)} ${confirming ? "Tap again to start" : "Start climate"}
-            </button>`}
-      </div>
-      <p class="muted tiny">Runs the engine to heat or cool the cabin, if the car allows remote climate.</p>
+      <table>
+        ${car.diagnostics.map(
+          (group) => html`<tbody>
+            <tr class="group"><th colspan="3" scope="colgroup">${group.title}</th></tr>
+            ${group.rows.map(
+              (row) => html`<tr
+                class=${row.entityId ? "clickable" : ""}
+                @click=${() => row.entityId && moreInfo(this, row.entityId)}
+              >
+                <th scope="row">${row.label}</th>
+                <td class="reading">${row.reading ?? html`<span class="muted">–</span>`}</td>
+                <td class="status ${row.status}">${row.statusText}</td>
+              </tr>`,
+            )}
+          </tbody>`,
+        )}
+      </table>
     </section>`;
   }
 
@@ -377,8 +311,8 @@ export class HpCarView extends LitElement {
     }
     return html`${cars.map(
       (car) => html`<div class="columns">
-        ${this._hero(car)}
-        <div class="stack">${this._location(car)} ${this._openings(car)} ${this._health(car)} ${this._economy(car)} ${this._climateCard(car)}</div>
+        <div class="stack main">${this._hero(car)} ${this._diagnostics(car)}</div>
+        <div class="stack">${this._location(car)} ${this._openings(car)} ${this._economy(car)}</div>
       </div>`,
     )}`;
   }
@@ -387,8 +321,59 @@ export class HpCarView extends LitElement {
     theme,
     views,
     css`
-      .columns > .hero {
+      .columns > .main {
         flex: 2 1 520px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      tr.group th {
+        padding: 12px 4px 4px;
+        text-align: left;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 1.5px;
+        text-transform: uppercase;
+        color: var(--hp-cyan-soft);
+        border-bottom: 1px solid var(--hp-line);
+      }
+      tbody:first-child tr.group th {
+        padding-top: 0;
+      }
+      th[scope="row"],
+      td {
+        padding: 8px 4px;
+        border-bottom: 1px solid var(--hp-line-soft);
+        text-align: left;
+        font-weight: 400;
+      }
+      td.reading {
+        font-variant-numeric: tabular-nums;
+        color: var(--hp-text);
+      }
+      td.status {
+        text-align: right;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      td.status.ok {
+        color: var(--hp-green);
+      }
+      td.status.warn {
+        color: var(--hp-red);
+      }
+      td.status.unknown {
+        color: var(--hp-muted);
+        font-weight: 400;
+      }
+      tr.clickable {
+        cursor: pointer;
+      }
+      tr.clickable:hover th,
+      tr.clickable:hover td {
+        background: rgba(56, 225, 255, 0.05);
       }
       .stack {
         flex: 1 1 340px;
@@ -430,23 +415,6 @@ export class HpCarView extends LitElement {
       .grow {
         flex: 1;
         min-width: 0;
-      }
-      .climate-row {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-      }
-      .stepper {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-      }
-      .figure {
-        font-size: 24px;
-        min-width: 86px;
-        text-align: center;
       }
       .empty-card {
         padding: 24px;

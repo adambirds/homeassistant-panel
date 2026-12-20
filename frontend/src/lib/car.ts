@@ -54,6 +54,23 @@ export interface Callout {
   kind: "open" | "fault";
 }
 
+/** One line of the diagnostics table. */
+export interface DiagnosticRow {
+  label: string;
+  /** What the car reports, e.g. "34 psi" or "96 %"; null when it reports nothing. */
+  reading: string | null;
+  status: "ok" | "warn" | "unknown";
+  /** Wording for the status, e.g. "OK", "Low", "Fault". */
+  statusText: string;
+  /** The entity to open for more detail. */
+  entityId?: string;
+}
+
+export interface DiagnosticGroup {
+  title: string;
+  rows: DiagnosticRow[];
+}
+
 export interface Car {
   deviceId: string;
   name: string;
@@ -70,12 +87,12 @@ export interface Car {
   economyTotal?: HassEntity;
   economyRefuel?: HassEntity;
   economyDrive?: HassEntity;
-  climate?: HassEntity;
   refresh?: HassEntity;
   closeWindows?: HassEntity;
   updatedAt?: HassEntity;
   openings: Opening[];
   warnings: CarWarning[];
+  diagnostics: DiagnosticGroup[];
 }
 
 // Left and right are the car's own sides, so in a right-hand-drive car the
@@ -138,6 +155,7 @@ export function readCars(hass: HomeAssistant): Car[] {
       const entity = flag(suffix);
       if (entity) warnings.push(spot ? { label, entity, spot } : { label, entity });
     }
+    const diagnostics = buildDiagnostics(find);
     cars.push({
       deviceId,
       name: deviceName(hass, deviceId),
@@ -154,15 +172,106 @@ export function readCars(hass: HomeAssistant): Car[] {
       economyTotal: sensor("_average_fuel_economy_accumulated"),
       economyRefuel: sensor("_average_fuel_economy_after_refuel"),
       economyDrive: sensor("_average_fuel_economy_drive"),
-      climate: find("climate", "_climate_control"),
       refresh: find("button", "_force_refresh"),
       closeWindows: find("button", "_close_all_windows"),
       updatedAt: sensor("_last_updated_at"),
       openings,
       warnings,
+      diagnostics,
     });
   }
   return cars.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+const PSI_PER_UNIT: Record<string, number> = { kPa: 0.1450377, bar: 14.50377, psi: 1 };
+
+/** A tyre pressure sensor in psi, as the UK quotes it. */
+export function psi(entity: HassEntity | undefined): number | null {
+  const reading = value(entity);
+  const scale = PSI_PER_UNIT[attr<string>(entity, "unit_of_measurement") ?? ""];
+  return reading === null || scale === undefined ? null : reading * scale;
+}
+
+type Finder = (domain: string, ...suffixes: string[]) => HassEntity | undefined;
+
+/**
+ * A row for a warning light: "OK" while it's off, the problem wording while
+ * it's on, and "Not reported" when the car doesn't send it.
+ */
+function warningRow(label: string, entity: HassEntity | undefined, problem: string, reading: string | null = null): DiagnosticRow | null {
+  if (!entity) return null;
+  const known = isAvailable(entity);
+  const on = entity.state === "on";
+  return {
+    label,
+    reading,
+    status: !known ? "unknown" : on ? "warn" : "ok",
+    statusText: !known ? "Not reported" : on ? problem : "OK",
+    entityId: entity.entity_id,
+  };
+}
+
+function buildDiagnostics(find: Finder): DiagnosticGroup[] {
+  const flag = (suffix: string) => find("binary_sensor", suffix);
+  const sensor = (suffix: string) => find("sensor", suffix);
+  const keep = (rows: (DiagnosticRow | null)[]) => rows.filter((row): row is DiagnosticRow => row !== null);
+
+  const tyres = keep(
+    (
+      [
+        ["Front left", "_front_left"],
+        ["Front right", "_front_right"],
+        ["Rear left", "_rear_left"],
+        ["Rear right", "_rear_right"],
+      ] as const
+    ).map(([label, side]) => {
+      const pressure = psi(sensor(`_tire_pressure${side}`));
+      const reading = pressure === null ? null : `${Math.round(pressure)} psi`;
+      return warningRow(label, flag(`_tire_pressure${side}`), "Pressure low", reading);
+    }),
+  );
+
+  const fluids = keep([
+    warningRow("Engine oil", flag("_oil_level_warning"), "Low"),
+    warningRow("Brake fluid", flag("_brake_fluid_warning"), "Low"),
+    warningRow("Washer fluid", flag("_washer_fluid_warning"), "Low"),
+  ]);
+
+  const fuel = value(sensor("_fuel_level"));
+  const fuelRows = keep([warningRow("Fuel", flag("_fuel_low_level"), "Low", fuel === null ? null : `${Math.round(fuel)} %`)]);
+
+  const battery = sensor("_car_battery_level");
+  const level = value(battery);
+  const electrical = keep([
+    battery
+      ? {
+          label: "12V battery charge",
+          reading: level === null ? null : `${Math.round(level)} %`,
+          status: level === null ? "unknown" : level < 50 ? "warn" : "ok",
+          statusText: level === null ? "Not reported" : level < 50 ? "Low" : "OK",
+          entityId: battery.entity_id,
+        }
+      : null,
+    warningRow("12V battery health", flag("_12v_battery_fault"), "Fault"),
+    warningRow("Battery saver", flag("_auto_cut_battery_pre_warning"), "About to cut power"),
+    warningRow("Key fob battery", flag("_smart_key_battery_warning"), "Low"),
+  ]);
+
+  const lights = keep([
+    warningRow("Front left lamp", flag("_front_left_lamp_fault"), "Fault"),
+    warningRow("Front right lamp", flag("_front_right_lamp_fault"), "Fault"),
+    warningRow("Left main beam", flag("_headlamp_left_high_fault"), "Fault"),
+    warningRow("Right main beam", flag("_headlamp_right_high_fault"), "Fault"),
+    warningRow("Rear left lamp", flag("_rear_left_lamp_fault"), "Fault"),
+    warningRow("Rear right lamp", flag("_rear_right_lamp_fault"), "Fault"),
+  ]);
+
+  return [
+    { title: "Tyres", rows: tyres },
+    { title: "Fluids", rows: [...fuelRows, ...fluids] },
+    { title: "Electrical", rows: electrical },
+    { title: "Lights", rows: lights },
+  ].filter((group) => group.rows.length > 0);
 }
 
 /** A number from an entity's state, or null when it has none. */
