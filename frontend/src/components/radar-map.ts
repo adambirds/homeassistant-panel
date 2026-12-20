@@ -4,16 +4,11 @@ import { mdiPause, mdiPlay } from "@mdi/js";
 import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues } from "lit";
 
 import { icon } from "../lib/icons";
+import { BASE_ATTRIBUTION, BASE_TILES, LABEL_TILES } from "../lib/map";
 import type { HomeAssistant, Radar } from "../lib/types";
 import { theme } from "../styles";
 import { define } from "../lib/define";
 
-// Esri's dark grey canvas needs no key. Place names sit on a separate layer
-// so they can be drawn above the radar.
-const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas";
-const BASE_TILES = `${ESRI}/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}`;
-const LABEL_TILES = `${ESRI}/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}`;
-const BASE_ATTRIBUTION = "Map &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors";
 const FRAME_MS = 600;
 const HOLD_LAST_MS = 1800;
 const REFRESH_MS = 5 * 60_000;

@@ -1,5 +1,6 @@
 import {
   mdiCalendarMonth,
+  mdiCarInfo,
   mdiCogOutline,
   mdiHomeOutline,
   mdiLightbulbGroupOutline,
@@ -25,6 +26,8 @@ import { theme } from "./styles";
 import "./views/appliances";
 import "./views/automations";
 import "./views/calendar";
+import "./views/car";
+import { hasCar } from "./lib/car";
 import "./views/cleaning";
 import "./views/doorbell-popup";
 import "./views/climate";
@@ -45,6 +48,7 @@ type Page =
   | "appliances"
   | "security"
   | "pets"
+  | "car"
   | "cleaning"
   | "media"
   | "calendar"
@@ -67,6 +71,7 @@ const PAGES: PageInfo[] = [
   { id: "appliances", label: "Appliances", icon: mdiWashingMachine },
   { id: "security", label: "Security", icon: mdiShieldHomeOutline },
   { id: "pets", label: "Pets", icon: mdiPaw },
+  { id: "car", label: "Car", icon: mdiCarInfo },
   { id: "cleaning", label: "Cleaning", icon: mdiRobotVacuum },
   { id: "media", label: "Media", icon: mdiPlayBoxMultipleOutline },
   { id: "calendar", label: "Calendar", icon: mdiCalendarMonth },
@@ -219,7 +224,10 @@ export class HomePanel extends LitElement {
   private _pages(): PageInfo[] {
     const admin = this.hass?.user?.is_admin === true;
     const pets = !!this.hass && hasPets(this.hass, this._config);
-    return PAGES.filter((page) => (!page.admin || admin) && (page.id !== "pets" || pets));
+    const car = !!this.hass && hasCar(this.hass);
+    return PAGES.filter(
+      (page) => (!page.admin || admin) && (page.id !== "pets" || pets) && (page.id !== "car" || car),
+    );
   }
 
   private _go(page: Page): void {
@@ -321,6 +329,8 @@ export class HomePanel extends LitElement {
         return html`<hp-security-view .hass=${hass} .config=${config} .now=${this._now}></hp-security-view>`;
       case "pets":
         return html`<hp-pets-view .hass=${hass} .config=${config} .now=${this._now}></hp-pets-view>`;
+      case "car":
+        return html`<hp-car-view .hass=${hass} .now=${this._now}></hp-car-view>`;
       case "cleaning":
         return html`<hp-cleaning-view .hass=${hass}></hp-cleaning-view>`;
       case "media":

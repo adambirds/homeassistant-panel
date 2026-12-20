@@ -8,9 +8,11 @@ import {
 } from "@mdi/js";
 import { LitElement, css, html, nothing } from "lit";
 
+import "../components/car-diagram";
 import "../components/radar-map";
 import "../components/temperature-chart";
 import type { ChartLine } from "../components/temperature-chart";
+import { activeWarnings, carCallouts, lockState, miles, openNow, readCars, value, whereLabel, whereabouts } from "../lib/car";
 import { activitySensor, lastActivity } from "../lib/doorbell";
 import { feederOffline, readFeeders, reading } from "../lib/pets";
 import { conditionLabel, hourLabel, relativeTime, temperature } from "../lib/format";
@@ -270,6 +272,45 @@ export class HpOverview extends LitElement {
     </section>`;
   }
 
+  /** The car at a glance; the card opens the Car page. */
+  private _carCard() {
+    const car = readCars(this.hass)[0];
+    if (!car) return nothing;
+    const lock = lockState(car);
+    const fuel = value(car.fuel);
+    const range = miles(car.range);
+    const where = whereabouts(this.hass, car);
+    const open = openNow(car).length;
+    const warnings = activeWarnings(car).length;
+    const status = warnings
+      ? html`<span class="red">${warnings} warning${warnings === 1 ? "" : "s"}</span>`
+      : open
+        ? html`<span class="amber">${open} open</span>`
+        : lock === "unlocked"
+          ? html`<span class="amber">Unlocked</span>`
+          : html`<span class="ok">All good</span>`;
+    return html`<section class="panel card">
+      <button class="pets-open" @click=${() => this._go("car")}>
+        <div class="row"><h2 class="heading">${car.name}</h2><span class="spacer"></span><span class="label">Open ›</span></div>
+        <div class="car-row">
+          <hp-car-diagram
+            class="car-mini"
+            compact
+            .name=${car.name}
+            .callouts=${carCallouts(car)}
+            .locked=${lock === "locked" ? true : lock === "unlocked" ? false : null}
+            ?running=${car.engine?.state === "on"}
+          ></hp-car-diagram>
+          <div class="car-facts">
+            <div class="tile"><p class="label">Fuel</p><p class="stat">${fuel === null ? "–" : `${Math.round(fuel)} %`} <span class="muted small">${range === null ? "" : `· ${Math.round(range)} mi`}</span></p></div>
+            <div class="tile"><p class="label">Status</p><p class="stat">${status}</p></div>
+            ${where ? html`<div class="tile"><p class="label">Where</p><p class="stat">${whereLabel(where)}</p></div>` : nothing}
+          </div>
+        </div>
+      </button>
+    </section>`;
+  }
+
   private _go(page: string): void {
     this.dispatchEvent(new CustomEvent("hp-navigate", { detail: page, bubbles: true, composed: true }));
   }
@@ -370,7 +411,7 @@ export class HpOverview extends LitElement {
     return html`
       <div class="top">
         ${this._weatherCard()} ${this._liveCard(rooms)}
-        <div class="side">${this._doorCard()} ${this._petCard()} ${this._controlsCard()}</div>
+        <div class="side">${this._doorCard()} ${this._petCard()} ${this._carCard()} ${this._controlsCard()}</div>
       </div>
       ${this._roomsCard(rooms)} ${this._mediaCard()}
     `;
@@ -408,6 +449,28 @@ export class HpOverview extends LitElement {
         flex-direction: column;
         gap: 12px;
         cursor: pointer;
+      }
+      .car-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .car-mini {
+        flex: 0 0 96px;
+        --hp-car-height: 150px;
+      }
+      .car-facts {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+      }
+      .ok {
+        color: var(--hp-green);
+      }
+      .red {
+        color: var(--hp-red);
       }
       .pets-open:focus-visible {
         outline: 2px solid rgba(56, 225, 255, 0.6);

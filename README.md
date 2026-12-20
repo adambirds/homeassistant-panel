@@ -44,6 +44,15 @@ Home Assistant sidebar.
   ZHA, or anything with the same entities); the camera is a panel setting.
   The page only appears when there is something to show, and the overview
   gets a summary card
+- **Car**: a top-down drawing of the car that lights up open doors,
+  windows, the boot and bonnet (amber) and tyre, lamp and fluid warnings
+  (red), with a label on each. Beside it are fuel and range, mileage, lock
+  and unlock (unlocking needs a second tap), a refresh from the car, where
+  it is on a map, doors and windows, health warnings and the 12V battery,
+  fuel economy and remote climate. Cars come from the
+  [Kia Uvo / Hyundai Bluelink](https://github.com/Hyundai-Kia-Connect/kia_uvo)
+  integration; EV-only readings are left out. Distances are in miles. The
+  page only appears when there is a car, and the overview gets a summary card
 - **Cleaning**: each robot vacuum's status, battery and Wi-Fi, with start,
   pause, stop, dock and find, suction power, one-tap room cleans and the
   floor plan. Works with any vacuum integration; room buttons and the floor
