@@ -131,6 +131,11 @@ const WARNINGS: [string, string, Spot?][] = [
   ["_rear_right_lamp_fault", "Rear right lamp fault", "lamp_rr"],
 ];
 
+/** Whether an entity belongs to a car (kia_uvo), not to the home. */
+export function isCarEntity(hass: HomeAssistant, entityId: string): boolean {
+  return hass.entities[entityId]?.platform === "kia_uvo";
+}
+
 /** Every car the kia_uvo integration has set up. */
 export function readCars(hass: HomeAssistant): Car[] {
   const deviceIds = new Set<string>();

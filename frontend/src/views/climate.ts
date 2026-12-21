@@ -10,6 +10,7 @@ import { average, buildRooms, entityArea, isHeating, numericState, type Room } f
 import type { HassEntity, HomeAssistant, PanelConfig } from "../lib/types";
 import { theme, views } from "../styles";
 import { define } from "../lib/define";
+import { isCarEntity } from "../lib/car";
 import { nextTarget, settle, type PendingChange } from "../lib/pending";
 
 /** Quick taps are gathered into one change, sent this long after the last. */
@@ -107,7 +108,10 @@ export class HpClimateView extends LitElement {
 
   private _heaters(): HassEntity[] {
     const ids = new Set(this.config.heater_entities);
-    for (const id of Object.keys(this.hass.states)) if (domainOf(id) === "climate") ids.add(id);
+    // Found climate entities are home heaters; a car's climate control is not.
+    for (const id of Object.keys(this.hass.states)) {
+      if (domainOf(id) === "climate" && !isCarEntity(this.hass, id)) ids.add(id);
+    }
     return [...ids]
       .map((id) => this.hass.states[id])
       .filter((entity): entity is HassEntity => entity !== undefined);

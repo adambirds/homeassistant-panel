@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { activeWarnings, carCallouts, distanceMiles, hasCar, lockState, miles, openNow, psi, readCars, whereLabel, whereabouts } from "../src/lib/car";
+import { activeWarnings, carCallouts, distanceMiles, hasCar, isCarEntity, lockState, miles, openNow, psi, readCars, whereLabel, whereabouts } from "../src/lib/car";
 import { entity, fakeHass } from "./fixtures";
 
 const ids: [string, string, Record<string, unknown>?][] = [
@@ -30,6 +30,11 @@ const hass = fakeHass({
 
 describe("car", () => {
   const [car] = readCars(hass);
+
+  it("tells the car's entities from the home's", () => {
+    expect(isCarEntity(hass, "lock.tucson_door_lock")).toBe(true);
+    expect(isCarEntity(hass, "sensor.other_fuel_level")).toBe(false);
+  });
 
   it("finds the car from the kia_uvo integration", () => {
     expect(readCars(hass)).toHaveLength(1);
